@@ -1,9 +1,12 @@
 from dspace._http import _user_agent  # noqa: F401
 from dspace.access import AccessMixin
+from dspace.administration import AdministrationMixin
+from dspace.contact import ContactMixin
 from dspace.content import ContentMixin
 from dspace.discovery import DiscoveryMixin
 from dspace.registries import RegistriesMixin
 from dspace.relations import RelationsMixin
+from dspace.statistics import StatisticsMixin
 from dspace.submission import SubmissionMixin
 from dspace.vocabularies import VocabulariesMixin
 from dspace.workflow import WorkflowMixin
@@ -18,5 +21,8 @@ class DSpaceClient(
     WorkflowMixin,
     RelationsMixin,
     VocabulariesMixin,
+    AdministrationMixin,
+    StatisticsMixin,
+    ContactMixin,
 ):
     """A client for the REST API of a DSpace server, version 7 or later."""
