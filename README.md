@@ -29,8 +29,8 @@ bundle = client.create_bundle(item)
 client.upload_bitstream(bundle, "thesis.pdf")
 ```
 
-**[Read the guide](https://github.com/vitorsilverio/dspace-client/blob/main/docs/guide.md)** for lists, metadata, files,
-search and errors.
+**[Read the documentation](https://vitorsilverio.github.io/dspace-client/)**: the
+[guide](https://vitorsilverio.github.io/dspace-client/guide/) shows how to use it, and the reference has every method.
 
 ## What it covers
 The client follows the [DSpace REST Contract](https://github.com/DSpace/RestContract).
@@ -70,6 +70,9 @@ poetry run pytest -m server  # creates and deletes content on a local DSpace, se
 poetry run ruff check .
 poetry run ruff format .
 poetry run python scripts/check_licenses.py
+
+poetry install --with docs
+poetry run zensical serve    # the documentation, at http://localhost:8000
 ```
 
 The `server` tests need Docker. This starts an empty DSpace at http://localhost:8080/server, which takes a minute or two

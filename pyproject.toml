@@ -20,6 +20,13 @@ pyjwt = "^2.6.0"
 pytest = "^9.0"
 ruff = "==0.17.8"
 
+[tool.poetry.group.docs]
+optional = true
+
+[tool.poetry.group.docs.dependencies]
+zensical = "^0.1.8"
+mkdocstrings-python = "^2.0"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["scripts"]

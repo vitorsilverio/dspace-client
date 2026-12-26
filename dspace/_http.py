@@ -51,6 +51,11 @@ class DSpaceHttp:
     """Requests, login and the other things that every group of endpoints needs."""
 
     def __init__(self, server: str, refresh_token_time: int = 5, timeout: float = 60):
+        """Connect to a server.
+
+        server is the address of the REST API, such as ``https://demo.dspace.org/server/``. The login is renewed when it
+        has less than refresh_token_time minutes left, and a request can take up to timeout seconds.
+        """
         # urljoin drops the last path segment ("server") when there is no trailing slash
         self.__base_url = server.rstrip("/") + "/"
         self.__client = Client(headers={"User-Agent": _user_agent()}, timeout=timeout)
@@ -65,6 +70,7 @@ class DSpaceHttp:
         self.close()
 
     def close(self):
+        """Close the connections to the server. Leaving a ``with`` block does the same."""
         self.__client.close()
 
     def get_login_methods(self) -> list[LoginMethod]:
@@ -187,6 +193,7 @@ class DSpaceHttp:
             yield response
 
     def api(self) -> DSpaceApiObject:
+        """What the server says about itself, such as its name and version. ``api_info`` has it already."""
         return self._get(DSpaceApiObject, "api")
 
     def _get_page(
@@ -228,6 +235,7 @@ class DSpaceHttp:
         )
 
     def get_by_link(self, object_type: type[T], link: Link) -> T:
+        """Follow a link of an object, for example ``client.get_by_link(DSpaceBundle, bitstream.links["bundle"])``."""
         return self._get(object_type, link.href)
 
     def iterate(self, page: DSpaceResponsePage | SearchResults) -> Iterator[Any]:
@@ -243,6 +251,7 @@ class DSpaceHttp:
             page = self.get_by_link(type(page), following)
 
     def get_last_execution_error(self) -> DSpaceError | None:
+        """The error of the last request, or None when it worked. ``DSpaceApiError`` has it too."""
         return self.__error
 
 

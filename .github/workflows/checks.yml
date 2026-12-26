@@ -51,7 +51,7 @@ jobs:
           python-version: "3.11"
       - run: pipx install "poetry==$POETRY_VERSION"
       - run: poetry env use 3.11
-      - run: poetry install
+      - run: poetry install --with docs
       - run: poetry run python scripts/check_licenses.py
 
   package:
