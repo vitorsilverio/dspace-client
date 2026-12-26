@@ -56,7 +56,7 @@ class MetadataPatch(BaseModel):
 
     op: PatchOperation
     path: str
-    value: list[Metadata] | Metadata | bool | str | None = None
+    value: list[Metadata] | Metadata | bool | str | dict[str, str] | None = None
     from_field: str | None = Field(alias="from", default=None)
 
 
@@ -149,15 +149,77 @@ class DSpaceEPersonGroup(DSpaceObject):
     permanent: bool
 
 
+class PolicyAction(StrEnum):
+    """What a resource policy lets people do."""
+
+    READ = "READ"
+    WRITE = "WRITE"
+    ADD = "ADD"
+    REMOVE = "REMOVE"
+    DELETE = "DELETE"
+    ADMIN = "ADMIN"
+    WITHDRAWN_READ = "WITHDRAWN_READ"
+    # In a collection: who can read the files and the items that are added to it from now on
+    DEFAULT_BITSTREAM_READ = "DEFAULT_BITSTREAM_READ"
+    DEFAULT_ITEM_READ = "DEFAULT_ITEM_READ"
+
+
 class DSpaceResourcePolicy(DSpaceObject):
     """A permission: who may do an action, and when."""
 
-    type: str | None = None
+    type: str = "resourcepolicy"
     policyType: str | None = None
     description: str | None = None
     action: str | None = None
-    startDate: datetime | None = None
-    endDate: datetime | None = None
+    # The first and the last day when it is valid. Without them, it always is
+    startDate: date | None = None
+    endDate: date | None = None
+
+
+class Feature(BaseModel):
+    """Something that a user may be allowed to do, such as withdrawItem or administratorOf."""
+
+    id: str
+    description: str | None = None
+    # The types of object that it is about, such as core.item
+    resourcetypes: list[str] = []
+
+
+class Authorization(BaseModel):
+    """That a user may do something with an object. The links lead to the user, the feature and the object."""
+
+    id: str
+    links: dict[str, Link] | None = Field(alias="_links", default=None)
+
+
+class AuthenticationStatus(BaseModel):
+    """Whether the client is logged in, and how."""
+
+    authenticated: bool
+    authenticationMethod: str | None = None
+    links: dict[str, Link] | None = Field(alias="_links", default=None)
+
+
+class Registration(BaseModel):
+    """What the server knows about someone who is creating an account or a new password."""
+
+    id: int | None = None
+    email: str | None = None
+    # The uuid of the user, when there is already an account
+    user: str | None = None
+    registrationType: str | None = None
+    netId: str | None = None
+    registrationMetadata: dict[str, list[Metadata]] | None = None
+
+
+class ResearcherProfile(BaseModel):
+    """The link between a user and the item that describes them. Its id is the uuid of the user."""
+
+    id: str
+    # Whether everyone can see it
+    visible: bool
+    orcid: str | None = None
+    links: dict[str, Link] | None = Field(alias="_links", default=None)
 
 
 class DSpaceEPerson(DSpaceObject):
@@ -274,7 +336,9 @@ class DSpaceObjectList(BaseModel):
     bundles: list[DSpaceBundle] | None = None
     bitstreams: list[DSpaceBitstream] | None = None
     sites: list[DSpaceSite] | None = None
-    resourcepolicies: list[DSpaceObject] | None = None
+    resourcepolicies: list[DSpaceResourcePolicy] | None = None
+    features: list[Feature] | None = None
+    authorizations: list[Authorization] | None = None
     bitstreamformats: list[DSpaceBitstreamFormat] | None = None
     metadataschemas: list[DSpaceMetadataSchema] | None = None
     metadatafields: list[DSpaceMetadataField] | None = None
@@ -291,6 +355,9 @@ class DSpaceObjectList(BaseModel):
                 "mappedCollections": "collections",
                 "mappedItems": "items",
                 "browseEntries": "entries",
+                "specialGroups": "groups",
+                # The contract says groups, and the server says subgroups
+                "subgroups": "groups",
             }
             return {names.get(key, key): value for key, value in data.items()}
         return data

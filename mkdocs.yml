@@ -47,6 +47,7 @@ nav:
       - Client and login: reference/client.md
       - Communities, collections, items and files: reference/content.md
       - Search and browse: reference/discovery.md
+      - Users, groups and permissions: reference/access.md
       - Metadata fields and file formats: reference/registries.md
       - Objects: reference/objects.md
       - Errors: reference/errors.md

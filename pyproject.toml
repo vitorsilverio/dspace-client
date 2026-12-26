@@ -15,6 +15,10 @@ python = "^3.11"
 httpx = ">=0.24.1,<1.0"
 pydantic = "^2.0.2"
 pyjwt = "^2.6.0"
+playwright = { version = "^1.50", optional = true }
+
+[tool.poetry.extras]
+browser = ["playwright"]
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^9.0"
@@ -30,10 +34,11 @@ mkdocstrings-python = "^2.0"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["scripts"]
-addopts = "-m 'not demo and not server'"
+addopts = "-m 'not demo and not server and not browser'"
 markers = [
     "demo: read-only checks against demo.dspace.org (needs network)",
     "server: checks that write to a disposable DSpace (needs Docker)",
+    "browser: logs in to that DSpace with a real browser",
 ]
 
 [tool.ruff]

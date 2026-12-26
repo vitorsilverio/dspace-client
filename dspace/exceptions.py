@@ -5,14 +5,14 @@ class DSpaceSessionExpiredError(Exception):
     """The login ran out before a request was made. Log in again."""
 
     def __init__(self):
-        super().__init__()
+        super().__init__("The login ran out")
 
 
 class DSpaceAuthenticationError(Exception):
-    """The server did not accept the user name and password, or the token."""
+    """The server did not accept the login, or the login was not finished."""
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, message: str = "The server did not accept the login"):
+        super().__init__(message)
 
 
 class DSpaceApiError(Exception):

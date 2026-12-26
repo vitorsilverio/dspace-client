@@ -193,7 +193,8 @@ def _handler(fake: FakeDSpace):
                 return self._send(200, headers={"Authorization": f"Bearer {fake.new_token()}"})
             if path == "/server/api/authn/status":
                 headers = {} if self._has_valid_token() else {"WWW-Authenticate": fake.login_methods}
-                return self._send(200, {"okay": True, "authenticated": not headers}, headers)
+                links = {"eperson": {"href": f"{fake.url}api/authn/status/eperson"}}
+                return self._send(200, {"okay": True, "authenticated": not headers, "_links": links}, headers)
             if path == "/server/api/authn/logout":
                 return self._send(204)
             if path == "/server/api/pid/find":

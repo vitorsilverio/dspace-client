@@ -39,7 +39,7 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pipx install "poetry==$POETRY_VERSION"
       - run: poetry env use ${{ matrix.python-version }}
-      - run: poetry install
+      - run: poetry install --all-extras
       - run: poetry run pytest
 
   licenses:
@@ -51,7 +51,7 @@ jobs:
           python-version: "3.11"
       - run: pipx install "poetry==$POETRY_VERSION"
       - run: poetry env use 3.11
-      - run: poetry install --with docs
+      - run: poetry install --with docs --all-extras
       - run: poetry run python scripts/check_licenses.py
 
   package:
@@ -90,7 +90,7 @@ jobs:
           python-version: "3.15"
       - run: pipx install "poetry==$POETRY_VERSION"
       - run: poetry env use 3.15
-      - run: poetry install
+      - run: poetry install --all-extras
       - run: |
           for attempt in $(seq 60); do
             curl --silent --fail --output /dev/null http://localhost:8080/server/api && exit
@@ -98,5 +98,7 @@ jobs:
           done
           exit 1
       - run: poetry run pytest -m server
+      # The runner has Chrome
+      - run: poetry run pytest -m browser
       - run: docker compose logs dspace
         if: failure()

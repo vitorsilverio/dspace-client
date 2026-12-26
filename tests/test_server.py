@@ -3,6 +3,7 @@
 They create and delete content, so never point DSPACE_URL at a server that matters.
 """
 
+import datetime
 import io
 import os
 import random
@@ -14,14 +15,18 @@ import pytest
 from dspace import CollectionAction
 from dspace import CommunityAction
 from dspace import DSpaceApiError
+from dspace import DSpaceAuthenticationError
 from dspace import DSpaceBitstreamFormat
 from dspace import DSpaceClient
 from dspace import DSpaceCollection
 from dspace import DSpaceCommunity
 from dspace import DSpaceItem
+from dspace import EndpointGroup
+from dspace import Feature
 from dspace import Metadata
 from dspace import MetadataPatch
 from dspace import PatchOperation
+from dspace import PolicyAction
 from dspace import SearchFilter
 
 pytestmark = pytest.mark.server
@@ -316,3 +321,192 @@ def test_site(client):
     site = client.get_sites().objects[0]
     patch = MetadataPatch(op=PatchOperation.ADD, path="/metadata/dc.description", value=[Metadata(value="Test")])
     assert client.update_site_metadata(site, [patch]).metadata["dc.description"][0].value == "Test"
+
+
+@pytest.fixture
+def person(client):
+    person = client.create_eperson(
+        f"{unique('').strip()}@example.org", "Jane", "Doe", metadata={"eperson.language": "en"}
+    )
+    yield person
+    client.delete_eperson(person)
+
+
+@pytest.fixture
+def group(client):
+    group = client.create_eperson_group(unique("Group"))
+    yield group
+    client.delete_eperson_group(group)
+
+
+def test_current_user(client):
+    status = client.get_authentication_status()
+    assert status.authenticated
+    assert client.get_current_user().email == "admin@example.org"
+    assert client.get_special_groups().objects == []
+    assert client.create_short_lived_token().count(".") == 2
+
+
+def test_nobody_logged_in(client, item):
+    with DSpaceClient(os.environ.get("DSPACE_URL", "http://localhost:8080/server/")) as visitor:
+        assert visitor.get_authentication_status().authenticated is False
+        assert visitor.get_current_user() is None
+        assert visitor.is_authorized("withdrawItem", item) is False
+
+
+def test_users(client, person):
+    assert client.get_eperson(person).metadata["eperson.language"][0].value == "en"
+    assert client.find_eperson_by_email(person.email).uuid == person.uuid
+    assert client.find_eperson_by_email("nobody@example.org") is None
+    assert person.uuid in uuids(client.find_epeople(person.email))
+    assert client.set_eperson_can_log_in(person, False).canLogIn is False
+    assert client.set_eperson_can_log_in(person, True).canLogIn is True
+    assert client.set_eperson_require_certificate(person, True).requireCertificate is True
+    assert client.set_eperson_require_certificate(person, False).requireCertificate is False
+    patch = MetadataPatch(op=PatchOperation.REPLACE, path="/metadata/eperson.firstname/0/value", value="Ann")
+    assert client.update_eperson_metadata(person, [patch]).metadata["eperson.firstname"][0].value == "Ann"
+    email = f"new-{person.email}"
+    assert client.set_eperson_email(person, email).email == email
+
+
+def test_netid(client):
+    person = client.create_eperson(f"{unique('').strip()}@example.org", "Jane", "Doe", netid=unique("netid"))
+    netid = unique("netid")
+    assert client.set_eperson_netid(person, netid).netid == netid
+    client.delete_eperson(person)
+
+
+def test_passwords(client, person):
+    url = os.environ.get("DSPACE_URL", "http://localhost:8080/server/")
+    client.change_password(person, "First-password-1")
+    client.change_password(person, "Second-password-2", current_password="First-password-1")
+    with DSpaceClient(url) as other:
+        with pytest.raises(DSpaceAuthenticationError):
+            other.login(person.email, "First-password-1")
+        other.login(person.email, "Second-password-2")
+        assert other.get_current_user().uuid == person.uuid
+        assert other.is_authorized("administratorOf") is False
+
+
+def test_groups(client, person, group):
+    client.add_group_member(group, person, client.get_current_user())
+    assert person.uuid in uuids(client.get_group_members(group))
+    assert uuids(client.get_eperson_memberships(person)) == [group.uuid]
+    assert client.find_epeople(person.email, not_in_group=group).objects == []
+    client.remove_group_member(group, person)
+    assert person.uuid not in uuids(client.get_group_members(group))
+    assert uuids(client.find_epeople(person.email, not_in_group=group)) == [person.uuid]
+
+    name = unique("Renamed")
+    assert client.rename_eperson_group(group, name).name == name
+    patch = MetadataPatch(op=PatchOperation.ADD, path="/metadata/dc.description", value=[Metadata(value="Text")])
+    assert client.update_eperson_group_metadata(group, [patch]).metadata["dc.description"][0].value == "Text"
+    assert uuids(client.find_eperson_groups(name)) == [group.uuid]
+
+    child = client.create_eperson_group(unique("Child"))
+    assert uuids(client.find_eperson_groups(child.name, not_in_group=group)) == [child.uuid]
+    assert client.add_subgroup(group, child) is True
+    assert uuids(client.get_subgroups(group)) == [child.uuid]
+    assert client.find_eperson_groups(child.name, not_in_group=group).objects == []
+    assert client.remove_subgroup(group, child) is True
+    assert client.get_group_object(child) is None
+    client.delete_eperson_group(child)
+
+
+def test_roles(client, community, collection):
+    assert client.get_community_admin_group(community) is None
+    admins = client.create_community_admin_group(community, {"dc.description": "Administrators"})
+    assert client.get_community_admin_group(community).uuid == admins.uuid
+    assert client.get_group_object(admins).uuid == community.uuid
+    client.delete_community_admin_group(community)
+    assert client.get_community_admin_group(community) is None
+
+    for role in [EndpointGroup.ADMIN, EndpointGroup.SUBMITTERS]:
+        assert client.get_collection_role(collection, role) is None
+        created = client.create_collection_role(collection, role)
+        assert client.get_collection_role(collection, role).uuid == created.uuid
+        assert client.get_group_object(created).uuid == collection.uuid
+        assert client.delete_group(collection, role) is True
+    assert client.get_collection_role(collection, EndpointGroup.ITEMREAD).name == "Anonymous"
+
+
+def test_permissions(client, item, person, group):
+    start = datetime.date(2030, 1, 31)
+    policy = client.create_resource_policy(item, PolicyAction.READ, group=group, name="Embargo", start_date=start)
+    assert (policy.action, policy.name, policy.startDate, policy.endDate) == ("READ", "Embargo", start, None)
+    assert client.get_resource_policy(policy.id).startDate == start
+    assert policy.id in [p.id for p in client.get_resource_policies(item, PolicyAction.READ).objects]
+    assert client.get_resource_policies(item, PolicyAction.DELETE).objects == []
+    assert [p.id for p in client.get_group_policies(group, item).objects] == [policy.id]
+    assert client.get_policy_resource(policy).uuid == item.uuid
+    assert client.get_policy_group(policy).uuid == group.uuid
+    assert client.get_policy_eperson(policy) is None
+
+    changes = [
+        MetadataPatch(op=PatchOperation.REMOVE, path="/startDate"),
+        MetadataPatch(op=PatchOperation.ADD, path="/endDate", value="2031-12-31"),
+    ]
+    changed = client.update_resource_policy(policy, changes)
+    assert (changed.startDate, changed.endDate) == (None, datetime.date(2031, 12, 31))
+    other = client.create_eperson_group(unique("Other"))
+    client.set_policy_group(policy, other)
+    assert client.get_policy_group(policy).uuid == other.uuid
+    client.delete_resource_policy(policy)
+    client.delete_eperson_group(other)
+
+    policy = client.create_resource_policy(item, PolicyAction.WRITE, eperson=person)
+    assert [p.id for p in client.get_eperson_policies(person).objects] == [policy.id]
+    client.set_policy_eperson(policy, client.get_current_user())
+    assert client.get_policy_eperson(policy).email == "admin@example.org"
+    client.delete_resource_policy(policy)
+
+
+def test_authorizations(client, item, person):
+    assert client.is_authorized("administratorOf") is True
+    assert client.is_authorized("withdrawItem", item) is True
+    assert client.get_authorizations(item, person, "withdrawItem").objects == []
+
+    found = client.get_authorizations(item, client.get_current_user(), "withdrawItem").objects[0]
+    same = client.get_authorization(found.id)
+    assert client.get_by_link(Feature, same.links["feature"]).id == "withdrawItem"
+
+    both = client.get_authorizations_of_objects([item], client.get_current_user(), ["withdrawItem", "canDelete"])
+    assert len(both.objects) == 2
+    assert client.get_feature("withdrawItem").resourcetypes == ["core.item"]
+    assert "withdrawItem" in [feature.id for feature in client.iterate(client.get_features("core.item"))]
+
+
+def test_acting_as_another_user(client, person):
+    with client.acting_as(person):
+        assert client.is_authorized("administratorOf") is False
+    assert client.is_authorized("administratorOf") is True
+
+
+def test_researcher_profiles(client, community, person):
+    # New profiles go to the first collection for people
+    people = client.create_collection({"dc.title": "People", "dspace.entity.type": "Person"}, community)
+    profile = client.create_profile(person)
+    assert (profile.id, profile.visible) == (person.uuid, False)
+    assert client.set_profile_visible(person, True).visible is True
+    item = client.get_profile_item(person)
+    assert client.get_item_owning_collection(item).uuid == people.uuid
+    client.delete_profile(person)
+    with pytest.raises(DSpaceApiError, match="404"):
+        client.get_profile(person)
+
+    # Someone can only claim an item with their email
+    metadata = {"dc.title": "Doe, Jane", "dspace.entity.type": "Person", "person.email": person.email}
+    described = client.create_item(metadata, people)
+    client.claim_profile(described, person)
+    assert client.get_profile_item(person).uuid == described.uuid
+    client.delete_profile(person)
+    client.delete_collection(people)
+
+
+def test_requests_to_register(client):
+    # There is no mail server here, so this only checks that the server takes the requests
+    with DSpaceClient(os.environ.get("DSPACE_URL", "http://localhost:8080/server/")) as visitor:
+        visitor.request_registration(f"{unique('').strip()}@example.org")
+        visitor.request_password_reset("nobody@example.org")
+        with pytest.raises(DSpaceApiError):
+            visitor.find_registration("invalid")

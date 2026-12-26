@@ -16,6 +16,7 @@ from httpx import Client
 from httpx import Response
 from pydantic import BaseModel
 
+from dspace import _browser
 from dspace.dspace_objects import DSpaceApiObject
 from dspace.dspace_objects import DSpaceError
 from dspace.dspace_objects import DSpaceObject
@@ -97,7 +98,8 @@ class DSpaceHttp:
     def login_with_token(self, token: str):
         """Continue a session started elsewhere, such as a Shibboleth, OIDC, ORCID or SAML login in a browser.
 
-        After those logins DSpace leaves the token in the ``Authorization-cookie`` cookie.
+        After those logins DSpace leaves the token in the ``Authorization-cookie`` cookie. ``login_with_browser`` does
+        all of it.
         """
         self._ensure_xsrf_token()
         response = self.__client.post(
@@ -107,6 +109,39 @@ class DSpaceHttp:
         if response.status_code != 200:
             raise DSpaceAuthenticationError()
         self.__client.headers["Authorization"] = response.headers["Authorization"]
+
+    def login_with_browser(
+        self, method: str | None = None, browser: str = "chrome", timeout: float = 300, headless: bool = False
+    ):
+        """Log in through Shibboleth, OIDC, ORCID or SAML, in a browser window that opens for it and closes by itself.
+
+        method is only needed when the server has more than one of them. browser is "chrome" or "msedge" to use the one
+        on the computer, or "chromium", "firefox" or "webkit" after ``playwright install``. Needs
+        ``pip install dspace-client[browser]``. The window starts without the user's saved logins, and this library
+        never sees the password.
+        """
+        methods = {login.name: login.location for login in self.get_login_methods() if login.location}
+        if method is None and len(methods) == 1:
+            method = next(iter(methods))
+        if method not in methods:
+            raise ValueError(
+                f"method must be one of the server's browser logins: {', '.join(methods) or 'it has none'}"
+            )
+        # The server can call itself by another address than the one used to reach it
+        servers = tuple(address.rstrip("/") + "/" for address in (self._url(""), self.api_info.dspaceServer))
+        self.login_with_token(_browser.wait_for_token(methods[method], servers, browser, timeout, headless))
+
+    @contextmanager
+    def acting_as(self, user: Ref) -> Iterator[Self]:
+        """Do what is inside the ``with`` block as another user.
+
+        Only administrators can, and only on servers that allow it (``webui.user.assumelogin``).
+        """
+        self.__client.headers["X-On-Behalf-Of"] = ref_id(user)
+        try:
+            yield self
+        finally:
+            self.__client.headers.pop("X-On-Behalf-Of", None)
 
     def logout(self):
         """End the session. DSpace ends every other session of the same user too."""
