@@ -122,6 +122,8 @@ class DiscoveryMixin(DSpaceHttp):
     ) -> SearchResults:
         """Search the repository. query can use the Solr syntax.
 
+        The configuration "workspace" finds the submissions of the user, and "workflow" finds the reviews they can do.
+
         dso_type is "item", "collection" or "community", scope limits the search to a community or collection, and
         sort is a name and a direction, such as "dc.date.issued,desc".
         """

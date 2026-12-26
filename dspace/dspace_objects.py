@@ -1577,10 +1577,21 @@ class Facet(BaseModel):
         return _lift(data, values=("_embedded", "values"))
 
 
+# What a search can find besides those, such as with the configurations workspace, workflow and supervision
+SEARCH_TYPES: dict[str, type[BaseModel]] = {
+    **OBJECT_TYPES,
+    "claimedtask": ClaimedTask,
+    "message": NotifyMessage,
+    "pooltask": PoolTask,
+    "workflowitem": WorkflowItem,
+    "workspaceitem": WorkspaceItem,
+}
+
+
 class SearchHit(BaseModel):
     """One result of a search."""
 
-    object: DSpaceObject
+    object: DSpaceObject | WorkspaceItem | WorkflowItem | PoolTask | ClaimedTask | NotifyMessage
     # The parts of the metadata that matched, by field, with the matches between <em> and </em>
     hitHighlights: dict[str, list[str]] = {}
 
@@ -1589,7 +1600,8 @@ class SearchHit(BaseModel):
     def _unwrap_object(cls, data: Any) -> Any:
         data = _lift(data, object=("_embedded", "indexableObject"))
         if isinstance(data.get("object"), dict):
-            data["object"] = parse_object(data["object"])
+            found = data["object"]
+            data["object"] = SEARCH_TYPES.get(found.get("type", ""), DSpaceObject)(**found)
         data["hitHighlights"] = data.get("hitHighlights") or {}
         return data
 
@@ -1610,8 +1622,10 @@ class SearchResults(BaseModel):
         data = _lift(data, facets=("_embedded", "facets"), searchResults=("_embedded", "searchResult"))
         results = data.pop("searchResults", None) or (data.get("_embedded") or {}).get("searchResults")
         if results:
+            hits = (results.get("_embedded") or {}).get("objects") or []
             data |= {
-                "hits": (results.get("_embedded") or {}).get("objects") or [],
+                # The search index can still have something that was deleted, and then the server sends no object
+                "hits": [hit for hit in hits if (hit.get("_embedded") or {}).get("indexableObject")],
                 "page": results["page"],
                 "_links": results["_links"],
             }
