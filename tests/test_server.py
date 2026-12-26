@@ -279,11 +279,12 @@ def test_metadata_registry(client):
     assert prefix in [s.prefix for s in client.iterate(client.get_metadata_schemas())]
 
     field = client.create_metadata_field(schema, "element", "qualifier", "Note")
+    field = client.get_metadata_field(field)
+    assert (field.element, field.prefix, field.full_name) == ("element", prefix, f"{prefix}.element.qualifier")
     field.scopeNote = "New note"
     assert client.update_metadata_field(field).scopeNote == "New note"
-    assert client.get_metadata_field(field).element == "element"
     assert client.get_metadata_field_schema(field).id == schema.id
-    assert [f.id for f in client.get_metadata_fields(prefix).objects] == [field.id]
+    assert [f.full_name for f in client.get_metadata_fields(prefix).objects] == [field.full_name]
     wait_for(lambda: client.find_metadata_fields(exact_name=f"{prefix}.element.qualifier").objects)
     client.delete_metadata_field(field)
     client.delete_metadata_schema(schema)

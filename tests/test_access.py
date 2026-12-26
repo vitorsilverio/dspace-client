@@ -1,11 +1,14 @@
 """Users, groups, permissions and the login through a browser. test_server.py checks the same on a real DSpace."""
 
+import asyncio
 import json
 import threading
+import time
 
 import pytest
 from conftest import DSO
 
+from dspace import AsyncDSpaceClient
 from dspace import DSpaceApiError
 from dspace import DSpaceAuthenticationError
 from dspace import DSpaceClient
@@ -227,6 +230,26 @@ def test_login_with_browser_that_is_not_finished(server, client, use_browser):
     use_browser([])
     with pytest.raises(DSpaceAuthenticationError, match="0.01 seconds"):
         client.login_with_browser("oidc", timeout=0.01)
+
+
+def test_cancelled_async_login_does_not_hold_the_program(server, use_browser):
+    server.login_methods = OIDC
+    browser = use_browser([])
+
+    async def cancel():
+        async with AsyncDSpaceClient(server.url) as client:
+            login = asyncio.create_task(client.login_with_browser(timeout=10))
+            while browser.opened is None:
+                await asyncio.sleep(0.01)
+            login.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await login
+
+    start = time.monotonic()
+    # It only returns when no thread is left
+    asyncio.run(cancel())
+    assert time.monotonic() - start < 5
+    assert browser.closed
 
 
 def test_login_with_browser_needs_a_method_that_the_server_has(server):

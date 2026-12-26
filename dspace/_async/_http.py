@@ -1,6 +1,5 @@
 # Made from dspace/_http.py by scripts/make_async.py. Change that file instead of this one
 
-import asyncio
 import datetime
 import re
 import time
@@ -131,7 +130,7 @@ class AsyncDSpaceHttp:
         # The server can call itself by another address than the one used to reach it
         servers = tuple(address.rstrip("/") + "/" for address in (self._url(""), self.api_info.dspaceServer))
         await self.login_with_token(
-            await asyncio.to_thread(_browser.wait_for_token, methods[method], servers, browser, timeout, headless)
+            await _browser.wait_for_token_in_thread(methods[method], servers, browser, timeout, headless)
         )
 
     @asynccontextmanager

@@ -106,7 +106,8 @@ class RegistriesMixin(DSpaceHttp):
 
     def update_metadata_field(self, field: DSpaceMetadataField) -> DSpaceMetadataField:
         """Save a field that came from the server. Only its scope note can change."""
-        return self._put(DSpaceMetadataField, f"{FIELDS}/{ref_id(field)}", field)
+        # The server doesn't take the prefix, which is of the schema
+        return self._put(DSpaceMetadataField, f"{FIELDS}/{ref_id(field)}", field.model_copy(update={"prefix": None}))
 
     def delete_metadata_field(self, field: Ref):
         """Delete a field."""

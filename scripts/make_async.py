@@ -29,11 +29,11 @@ CALLS = {
     "self.__client.close": "self.__client.aclose",
     "response.read": "response.aread",
     "time.sleep": "asyncio.sleep",
+    # Playwright can only block here, so it goes to a thread
+    "_browser.wait_for_token": "_browser.wait_for_token_in_thread",
 }
 BLOCKS = {"self.__client.stream": "self.__client.stream"}
 LOOPS = {"response.iter_bytes": "response.aiter_bytes"}
-# These can only block, so they go to a thread
-THREADS = {"_browser.wait_for_token"}
 NAMES = {
     "Client": "AsyncClient",
     "contextmanager": "asynccontextmanager",
@@ -56,7 +56,7 @@ class Methods:
         for kind, known in ("calls", CALLS), ("blocks", BLOCKS), ("loops", LOOPS):
             if name in known or qualified(name, class_name) in getattr(self, kind):
                 return kind
-        return "calls" if name in THREADS else None
+        return None
 
 
 def qualified(name: str, class_name: str) -> str:
@@ -223,10 +223,7 @@ class Writer:
             self.insert(start, "(await " if inside else "await ")
             if inside:
                 self.insert(end, ")")
-            if name in THREADS:
-                self.replace(node.func, "asyncio.to_thread")
-                self.insert(self.span(node.args[0])[0], f"{name}, ")
-            elif name in CALLS:
+            if name in CALLS:
                 self.replace(node.func, CALLS[name])
 
     def docstring(self, function: ast.FunctionDef):

@@ -184,7 +184,7 @@ for found in client.get_browse_items("title", sort="title,asc").objects:
 ## Metadata fields and file formats
 ```python
 for field in client.get_metadata_fields("dc", size=5).objects:
-    print(field.element, field.qualifier, field.scopeNote)
+    print(field.full_name, field.scopeNote)
 
 print(client.get_bitstream_format(file).mimetype)
 ```
