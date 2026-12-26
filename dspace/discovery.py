@@ -38,11 +38,14 @@ def _search_params(
 class DiscoveryMixin(DSpaceHttp):
     # Browse
 
+    """Browse, search and identifiers."""
+
     def get_browse_indexes(self, page: int = 0, size: int = 20) -> DSpaceResponsePage:
         """The ways to browse this repository, such as title, author and dateissued."""
         return self._get_page(BROWSES, page, size)
 
     def get_browse_index(self, index: Ref) -> BrowseIndex:
+        """Get an index by its name, such as "title"."""
         return self._get(BrowseIndex, f"{BROWSES}/{ref_id(index)}")
 
     def find_browse_index(self, *fields: str) -> BrowseIndex | None:

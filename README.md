@@ -1,42 +1,56 @@
-DSpace rest client for v7 or above
-=====================================
+# dspace-client
 [![PyPI version](https://badge.fury.io/py/dspace-client.svg)](https://badge.fury.io/py/dspace-client)
-## Using
+[![CI](https://github.com/vitorsilverio/dspace-client/actions/workflows/ci.yml/badge.svg)](https://github.com/vitorsilverio/dspace-client/actions/workflows/ci.yml)
+
+A Python client for the REST API of [DSpace](https://dspace.org), version 7 or later. It is tested on real DSpace 7, 8, 9
+and 10 servers.
+
 ```
 pip install dspace-client
 ```
-on code:
+
 ```python
 from dspace import DSpaceClient
 
 client = DSpaceClient("https://demo.dspace.org/server/")
-client.login("dspacedemo+admin@gmail.com", "dspace")
-print(client.get_items())
+for hit in client.search("water", dso_type="item").hits:
+    print(hit.object.name)
 ```
 
-The client follows the [DSpace REST Contract](https://github.com/DSpace/RestContract).
-
-### Communities, collections and items
+With a login that is allowed to, it also creates and changes content:
 ```python
-from dspace import SearchFilter
+client.login("dspacedemo+admin@gmail.com", "dspace")
 
 community = client.create_community({"dc.title": "Theses"})
 collection = client.create_collection({"dc.title": "Physics"}, community)
 item = client.create_item({"dc.title": "On light", "dc.contributor.author": ["Doe, Jane"]}, collection)
 
 bundle = client.create_bundle(item)
-file = client.upload_bitstream(bundle, "thesis.pdf")
-client.download_bitstream(file, "copy.pdf")
-
-results = client.search("light", dso_type="item", filters=[SearchFilter(name="author", value="Doe, Jane")])
-for hit in client.iterate(results):
-    print(hit.object.name)
+client.upload_bitstream(bundle, "thesis.pdf")
 ```
 
-Methods that return a list give one page. `client.iterate(page)` goes through the results of that page and the next ones.
-Methods that take an object also take its uuid or id.
+**[Read the guide](https://github.com/vitorsilverio/dspace-client/blob/main/docs/guide.md)** for lists, metadata, files,
+search and errors.
 
-### Logging in
+## What it covers
+The client follows the [DSpace REST Contract](https://github.com/DSpace/RestContract).
+
+| Part of the contract | Version |
+| --- | --- |
+| Communities, collections, items, bundles and bitstreams, with upload and download | 0.4.0 |
+| Search, facets, browse, and finding by handle or DOI | 0.4.0 |
+| Metadata schemas and fields, and bitstream formats | 0.4.0 |
+| Users, groups and permissions, and login through a browser window | 0.5.0 |
+| Submission, workflow, versions and relationships | 0.6.0 |
+| Processes, statistics, subscriptions, alerts and audit | 0.7.0 |
+| ORCID, suggestions, quality assurance, COAR Notify and OAI harvesting | 0.8.0 |
+| Async client | 0.9.0 |
+| The whole contract, with a stable API | 1.0.0 |
+
+The [milestones](https://github.com/vitorsilverio/dspace-client/milestones) show what is done. Until 1.0.0, a new version
+can change existing methods.
+
+## Logging in
 `client.get_login_methods()` lists the login methods enabled on the server.
 
 | Method | How to log in |
@@ -45,22 +59,9 @@ Methods that take an object also take its uuid or id.
 | `shibboleth`, `oidc`, `orcid`, `saml` | Log in with a browser at the method's `location`, then `client.login_with_token(token)` with the value of the `Authorization-cookie` cookie that DSpace sets |
 | `ip` | Nothing to do, the server recognizes the address |
 
-## Goals
-- [ ] Implement all endpoints on DSpace Rest Contract
-- [ ] Configurable by default
-- [ ] All authentication methods
-- [ ] Async support
-
-## Features
-- Authentication using login/password, or a token from a browser login
-- Autorefresh token
-- Auto XSRF token
-- Objects are pydantic friendly not dicts
-- Communities, collections, items, bundles and bitstreams: read, create, change and delete, with upload and download
-- Search with filters and facets, browse, and find by handle or DOI
-- Metadata schemas and fields, and bitstream formats
-
 ## Development
+[AGENTS.md](https://github.com/vitorsilverio/dspace-client/blob/main/AGENTS.md) has the rules of the project, for people
+and for coding agents.
 ```
 poetry install
 poetry run pytest            # offline, against a simulated server
@@ -78,3 +79,6 @@ docker compose -f tests/docker/docker-compose.yml up --detach
 docker compose -f tests/docker/docker-compose.yml down --volumes
 ```
 Set `DSPACE_VERSION=dspace-9_x` before the first command to use another version.
+
+## License
+[MIT](https://github.com/vitorsilverio/dspace-client/blob/main/LICENSE)

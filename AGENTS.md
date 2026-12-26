@@ -1,0 +1,73 @@
+# Working on dspace-client
+
+A Python client for the DSpace REST API. The goal is to cover the whole REST contract and to work on real servers, as the
+base for a GUI and for automation. Follow these rules whether you are a person or a coding agent.
+
+## The contract comes first
+The [DSpace REST Contract](https://github.com/DSpace/RestContract) says what this library has to do.
+
+- Read the contract page of an endpoint before you write or change its method. Don't work from memory, from this code or
+  from another client.
+- Read it at the commit in `.github/rest-contract`, on the branch of the current DSpace version. `main` has changes that no
+  release has yet.
+- Every method follows an operation in the contract. If an operation is left out, say so in the pull request.
+- Servers don't always do what the contract says. When they differ, check the
+  [server code](https://github.com/DSpace/DSpace/tree/main/dspace-server-webapp), do what works on real servers, and leave
+  a comment that says how they differ.
+- A workflow opens an issue when the contract changes. The `update-contract` skill says how to handle it.
+
+## Every change is tested
+| Tests | Command | What they are for |
+| --- | --- | --- |
+| Unit | `poetry run pytest` | What is sent and how the answer is read, against the simulated server in `tests/conftest.py`. No network |
+| Demo | `poetry run pytest -m demo` | That it reads real content on [demo.dspace.org](https://demo.dspace.org) |
+| Server | `poetry run pytest -m server` | Creating, changing and deleting on a disposable DSpace in Docker. The README says how to start it |
+
+- A new method needs a unit test when it does more than pass its arguments along, and always a check on a real server:
+  reads in `tests/test_demo.py`, everything in `tests/test_server.py`.
+- A bug fix starts with a test that fails because of the bug.
+- The simulated server only knows what we told it. Don't call something done until it ran on a real one.
+- The demo site is shared by everyone. Only read from it, and never call `logout()` there, because that ends the sessions
+  of everyone who uses the same account. Its content changes, so don't expect a specific item.
+- Never skip or loosen a test to make the checks pass.
+
+If you can't reach the demo site or run Docker, say so in the pull request and let the CI run those tests.
+
+## The documentation is part of the change
+The library has to be easy to use for someone who never read the contract. All documentation is in English, in plain and
+short sentences.
+
+- Every public class and method has a docstring, and the linter checks it. Say what a person gets or what changes, not
+  which endpoint is called. Mention what would surprise them: who may do it, what is lost, or which DSpace version it needs.
+- Something new to do with the library goes in `docs/guide.md`, with an example. The examples of the guide and the README
+  run in the tests, in order, so they must work.
+- Update the table of what is covered in the README.
+
+## Code
+- `dspace/_http.py`: requests, login, CSRF token, pages and errors. Everything goes through it.
+- `dspace/content.py`, `discovery.py` and `registries.py`: one mixin for each area of the contract. `DSpaceClient` joins
+  them. A new area gets a new module.
+- `dspace/dspace_objects.py`: the pydantic models. A property that some server leaves out or sends as null is optional.
+
+Conventions:
+- Method names say the action and the object: `get_`, `find_` (a search), `create_`, `update_`, `replace_` and `delete_`.
+- An argument for an object takes the object or its uuid or id (`Ref`), and goes into a path through `ref_id`.
+- A list returns a page and takes `page` and `size`. Something that may not exist returns `None`.
+- Property names stay as the server writes them, such as `archivedItemsCount`.
+- Keep the names and arguments of existing methods. If one has to change before 1.0.0, say it in the pull request.
+
+## Before a pull request
+```
+poetry run ruff format .
+poetry run ruff check .
+poetry run pytest
+poetry run python scripts/check_licenses.py
+```
+- Work on a branch, and open a pull request with the milestone of its version. The maintainer reviews and merges it.
+- A new dependency needs a license compatible with MIT, and a good reason: the library should stay light.
+- Don't change the version number, create a release or publish to PyPI. The maintainer decides when.
+
+## Skills
+Step-by-step instructions for agents are in `.claude/skills`:
+- `cover-contract-endpoint`: add an operation of the contract to the client.
+- `update-contract`: follow a change in the contract.

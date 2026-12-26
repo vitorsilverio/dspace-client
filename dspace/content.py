@@ -60,15 +60,20 @@ class CollectionAction(StrEnum):
 class ContentMixin(DSpaceHttp):
     # Sites
 
+    """Sites, communities, collections, items, bundles and bitstreams."""
+
     def get_sites(self, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        """The site itself, as a list with one object. Its uuid can be the scope of a search."""
         return self._get_page("api/core/sites", page, size)
 
     def update_site_metadata(self, site: Ref, metadata_patches: list[MetadataPatch]) -> DSpaceSite:
+        """Change parts of the metadata of the site."""
         return self._patch(DSpaceSite, f"api/core/sites/{ref_id(site)}", metadata_patches)
 
     # Communities
 
     def get_communities(self, page: int = 0, size: int = 20, sort: str | None = None) -> DSpaceResponsePage:
+        """Every community, at any level."""
         return self._get_page(COMMUNITIES, page, size, sort)
 
     def get_top_communities(self, page: int = 0, size: int = 20, sort: str | None = None) -> DSpaceResponsePage:
@@ -82,15 +87,19 @@ class ContentMixin(DSpaceHttp):
         return self._get_page(f"{COMMUNITIES}/search/find{action}Authorized", page, size, query=query)
 
     def get_community(self, community: Ref) -> DSpaceCommunity:
+        """Get a community by its uuid."""
         return self._get(DSpaceCommunity, f"{COMMUNITIES}/{ref_id(community)}")
 
     def get_subcommunities(self, community: Ref, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        """The communities directly inside this one."""
         return self._get_page(f"{COMMUNITIES}/{ref_id(community)}/subcommunities", page, size)
 
     def get_community_collections(self, community: Ref, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        """The collections directly inside this community."""
         return self._get_page(f"{COMMUNITIES}/{ref_id(community)}/collections", page, size)
 
     def get_community_parent(self, community: Ref) -> DSpaceCommunity | None:
+        """The community that this one is in, or None at the top."""
         return self._get_optional(DSpaceCommunity, f"{COMMUNITIES}/{ref_id(community)}/parentCommunity")
 
     def create_community(self, metadata: MetadataInput, parent: Ref | None = None) -> DSpaceCommunity:
@@ -106,6 +115,7 @@ class ContentMixin(DSpaceHttp):
         return self.__replace_metadata(DSpaceCommunity, COMMUNITIES, community, metadata)
 
     def update_community_metadata(self, community: Ref, metadata_patches: list[MetadataPatch]) -> DSpaceCommunity:
+        """Change parts of the metadata, and leave the rest as it is."""
         return self._patch(DSpaceCommunity, f"{COMMUNITIES}/{ref_id(community)}", metadata_patches)
 
     def delete_community(self, community: Ref):
@@ -113,6 +123,7 @@ class ContentMixin(DSpaceHttp):
         self._request("DELETE", f"{COMMUNITIES}/{ref_id(community)}")
 
     def get_community_logo(self, community: Ref) -> DSpaceBitstream | None:
+        """The logo, or None when there is none."""
         return self._get_optional(DSpaceBitstream, f"{COMMUNITIES}/{ref_id(community)}/logo")
 
     def set_community_logo(self, community: Ref, file: FileInput, name: str | None = None) -> DSpaceBitstream:
@@ -122,6 +133,7 @@ class ContentMixin(DSpaceHttp):
     # Collections
 
     def get_collections(self, page: int = 0, size: int = 20, sort: str | None = None) -> DSpaceResponsePage:
+        """Every collection."""
         return self._get_page(COLLECTIONS, page, size, sort)
 
     def find_authorized_collections(
@@ -151,9 +163,11 @@ class ContentMixin(DSpaceHttp):
         )
 
     def get_collection(self, collection: Ref) -> DSpaceCollection:
+        """Get a collection by its uuid."""
         return self._get(DSpaceCollection, f"{COLLECTIONS}/{ref_id(collection)}")
 
     def get_collection_parent(self, collection: Ref) -> DSpaceCommunity | None:
+        """The community that the collection is in."""
         return self._get_optional(DSpaceCommunity, f"{COLLECTIONS}/{ref_id(collection)}/parentCommunity")
 
     def get_collection_mapped_items(self, collection: Ref, page: int = 0, size: int = 20) -> DSpaceResponsePage:
@@ -161,9 +175,11 @@ class ContentMixin(DSpaceHttp):
         return self._get_page(f"{COLLECTIONS}/{ref_id(collection)}/mappedItems", page, size)
 
     def get_collection_license(self, collection: Ref) -> License:
+        """The license that people accept when they submit an item to this collection."""
         return self._get(License, f"{COLLECTIONS}/{ref_id(collection)}/license")
 
     def create_collection(self, metadata: MetadataInput, community: Ref) -> DSpaceCollection:
+        """Create a collection in a community."""
         return self._post(DSpaceCollection, COLLECTIONS, new_object_json(metadata), parent=ref_id(community))
 
     def replace_collection_metadata(self, collection: Ref, metadata: MetadataInput) -> DSpaceCollection:
@@ -171,6 +187,7 @@ class ContentMixin(DSpaceHttp):
         return self.__replace_metadata(DSpaceCollection, COLLECTIONS, collection, metadata)
 
     def update_collection_metadata(self, collection: Ref, metadata_patches: list[MetadataPatch]) -> DSpaceCollection:
+        """Change parts of the metadata, and leave the rest as it is."""
         return self._patch(DSpaceCollection, f"{COLLECTIONS}/{ref_id(collection)}", metadata_patches)
 
     def delete_collection(self, collection: Ref):
@@ -178,6 +195,7 @@ class ContentMixin(DSpaceHttp):
         self._request("DELETE", f"{COLLECTIONS}/{ref_id(collection)}")
 
     def get_collection_logo(self, collection: Ref) -> DSpaceBitstream | None:
+        """The logo, or None when there is none."""
         return self._get_optional(DSpaceBitstream, f"{COLLECTIONS}/{ref_id(collection)}/logo")
 
     def set_collection_logo(self, collection: Ref, file: FileInput, name: str | None = None) -> DSpaceBitstream:
@@ -187,6 +205,7 @@ class ContentMixin(DSpaceHttp):
     # Item templates: the metadata that every new item of a collection starts with
 
     def get_collection_item_template(self, collection: Ref) -> DSpaceItemTemplate | None:
+        """The template for new items, or None when the collection has none."""
         try:
             return self._get(DSpaceItemTemplate, f"{COLLECTIONS}/{ref_id(collection)}/itemtemplate")
         except DSpaceApiError as error:
@@ -197,16 +216,20 @@ class ContentMixin(DSpaceHttp):
             return None
 
     def get_item_template(self, uuid: Ref) -> DSpaceItemTemplate:
+        """Get an item template by its uuid."""
         return self._get(DSpaceItemTemplate, f"api/core/itemtemplates/{ref_id(uuid)}")
 
     def create_item_template(self, collection: Ref, metadata: MetadataInput | None = None) -> DSpaceItemTemplate:
+        """Create the template of a collection, which can only have one."""
         body = {"metadata": metadata_json(metadata)} if metadata else {}
         return self._post(DSpaceItemTemplate, f"{COLLECTIONS}/{ref_id(collection)}/itemtemplate", body)
 
     def update_item_template(self, item_template: Ref, metadata_patches: list[MetadataPatch]) -> DSpaceItemTemplate:
+        """Change parts of the metadata of the template, and leave the rest as it is."""
         return self._patch(DSpaceItemTemplate, f"api/core/itemtemplates/{ref_id(item_template)}", metadata_patches)
 
     def delete_item_template(self, uuid: Ref):
+        """Delete a template. The items already created with it don't change."""
         self._request("DELETE", f"api/core/itemtemplates/{ref_id(uuid)}")
 
     # Items
@@ -220,9 +243,11 @@ class ContentMixin(DSpaceHttp):
         return self._get_page(f"{ITEMS}/search/findEditAuthorized", page, size, query=query)
 
     def find_item_by_custom_url(self, custom_url: str) -> DSpaceItem:
+        """Find an item by the custom address it was given. Needs DSpace 10 or later."""
         return self._get(DSpaceItem, f"{ITEMS}/search/findByCustomURL", q=custom_url)
 
     def get_item(self, item: Ref) -> DSpaceItem:
+        """Get an item by its uuid."""
         return self._get(DSpaceItem, f"{ITEMS}/{ref_id(item)}")
 
     def create_item(self, metadata: MetadataInput, collection: Ref, discoverable: bool = True) -> DSpaceItem:
@@ -235,6 +260,7 @@ class ContentMixin(DSpaceHttp):
         return self.__replace_metadata(DSpaceItem, ITEMS, item, metadata)
 
     def update_item_metadata(self, item: Ref, metadata_patches: list[MetadataPatch]) -> DSpaceItem:
+        """Change parts of the metadata, and leave the rest as it is."""
         return self._patch(DSpaceItem, f"{ITEMS}/{ref_id(item)}", metadata_patches)
 
     def withdraw_item(self, item: Ref) -> DSpaceItem:
@@ -263,6 +289,7 @@ class ContentMixin(DSpaceHttp):
         self._request("DELETE", f"{ITEMS}/{ref_id(item)}", params=params or None)
 
     def get_item_owning_collection(self, item: Ref) -> DSpaceCollection | None:
+        """The collection that the item belongs to."""
         return self._get_optional(DSpaceCollection, f"{ITEMS}/{ref_id(item)}/owningCollection")
 
     def move_item(self, item: Ref, collection: Ref, inherit_policies: bool = False):
@@ -284,12 +311,15 @@ class ContentMixin(DSpaceHttp):
         self._send_links("POST", f"{ITEMS}/{ref_id(item)}/mappedCollections", *targets)
 
     def unmap_item(self, item: Ref, collection: Ref):
+        """Stop showing the item in a collection that it was mapped to."""
         self._request("DELETE", f"{ITEMS}/{ref_id(item)}/mappedCollections/{ref_id(collection)}")
 
     def get_item_thumbnail(self, item: Ref) -> DSpaceBitstream | None:
+        """The thumbnail of the main file, or None when there is none."""
         return self._get_optional(DSpaceBitstream, f"{ITEMS}/{ref_id(item)}/thumbnail")
 
     def get_item_access_status(self, item: Ref) -> AccessStatus:
+        """Who can open the files of the item."""
         return self._get(AccessStatus, f"{ITEMS}/{ref_id(item)}/accessStatus")
 
     def get_item_identifiers(self, item: Ref) -> list[Identifier]:
@@ -304,16 +334,20 @@ class ContentMixin(DSpaceHttp):
     # Bundles: the groups of files of an item, such as ORIGINAL and THUMBNAIL
 
     def get_item_bundles(self, item: Ref, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        """The bundles of an item."""
         return self._get_page(f"{ITEMS}/{ref_id(item)}/bundles", page, size)
 
     def create_bundle(self, item: Ref, name: str = "ORIGINAL", metadata: MetadataInput | None = None) -> DSpaceBundle:
+        """Create a bundle in an item, which can't have two with the same name."""
         body = {"name": name, "metadata": metadata_json(metadata or {})}
         return self._post(DSpaceBundle, f"{ITEMS}/{ref_id(item)}/bundles", body)
 
     def get_bundle(self, bundle: Ref) -> DSpaceBundle:
+        """Get a bundle by its uuid."""
         return self._get(DSpaceBundle, f"{BUNDLES}/{ref_id(bundle)}")
 
     def get_bundle_item(self, bundle: Ref) -> DSpaceItem | None:
+        """The item that the bundle belongs to."""
         return self._get_optional(DSpaceItem, f"{BUNDLES}/{ref_id(bundle)}/item")
 
     def delete_bundle(self, bundle: Ref):
@@ -321,6 +355,7 @@ class ContentMixin(DSpaceHttp):
         self._request("DELETE", f"{BUNDLES}/{ref_id(bundle)}")
 
     def get_bundle_bitstreams(self, bundle: Ref, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        """The files in a bundle, in their order."""
         return self._get_page(f"{BUNDLES}/{ref_id(bundle)}/bitstreams", page, size)
 
     def reorder_bundle_bitstream(self, bundle: Ref, from_position: int, to_position: int) -> DSpaceBundle:
@@ -337,6 +372,7 @@ class ContentMixin(DSpaceHttp):
         return self._get_optional(DSpaceBitstream, f"{BUNDLES}/{ref_id(bundle)}/primaryBitstream")
 
     def set_primary_bitstream(self, bundle: Ref, bitstream: Ref):
+        """Choose the file that represents the bundle, in place of the current one if there is one."""
         method = "PUT" if self.get_primary_bitstream(bundle) else "POST"
         path = f"{BUNDLES}/{ref_id(bundle)}/primaryBitstream"
         self._send_links(method, path, f"{BITSTREAMS}/{ref_id(bitstream)}")
@@ -357,6 +393,7 @@ class ContentMixin(DSpaceHttp):
         return self.__upload(f"{BUNDLES}/{ref_id(bundle)}/bitstreams", file, name, metadata or {})
 
     def get_bitstream(self, bitstream: Ref) -> DSpaceBitstream:
+        """Get the details of a file by its uuid. For the file itself, use ``download_bitstream``."""
         return self._get(DSpaceBitstream, f"{BITSTREAMS}/{ref_id(bitstream)}")
 
     def find_bitstream(
@@ -384,16 +421,20 @@ class ContentMixin(DSpaceHttp):
         return destination
 
     def update_bitstream_metadata(self, bitstream: Ref, metadata_patches: list[MetadataPatch]) -> DSpaceBitstream:
+        """Change parts of the metadata of a file, such as its name in dc.title."""
         return self._patch(DSpaceBitstream, f"{BITSTREAMS}/{ref_id(bitstream)}", metadata_patches)
 
     def get_bitstream_format(self, bitstream: Ref) -> DSpaceBitstreamFormat | None:
+        """The format of a file, such as PDF."""
         return self._get_optional(DSpaceBitstreamFormat, f"{BITSTREAMS}/{ref_id(bitstream)}/format")
 
     def set_bitstream_format(self, bitstream: Ref, bitstream_format: Ref):
+        """Correct the format of a file. ``get_bitstream_formats`` lists the ones that exist."""
         path = f"{BITSTREAMS}/{ref_id(bitstream)}/format"
         self._send_links("PUT", path, f"api/core/bitstreamformats/{ref_id(bitstream_format)}")
 
     def get_bitstream_bundle(self, bitstream: Ref) -> DSpaceBundle | None:
+        """The bundle that the file is in, or None for a logo."""
         return self._get_optional(DSpaceBundle, f"{BITSTREAMS}/{ref_id(bitstream)}/bundle")
 
     def move_bitstream(self, bitstream: Ref, bundle: Ref):
@@ -401,6 +442,7 @@ class ContentMixin(DSpaceHttp):
         self._send_links("PUT", f"{BITSTREAMS}/{ref_id(bitstream)}/bundle", f"{BUNDLES}/{ref_id(bundle)}")
 
     def get_bitstream_thumbnail(self, bitstream: Ref) -> DSpaceBitstream | None:
+        """The thumbnail of a file, or None when there is none."""
         return self._get_optional(DSpaceBitstream, f"{BITSTREAMS}/{ref_id(bitstream)}/thumbnail")
 
     def get_bitstream_access_status(self, bitstream: Ref) -> AccessStatus:
