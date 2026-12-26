@@ -1,5 +1,5 @@
 # dspace-client
-[![PyPI version](https://badge.fury.io/py/dspace-client.svg)](https://badge.fury.io/py/dspace-client)
+[![PyPI version](https://img.shields.io/pypi/v/dspace-client)](https://pypi.org/project/dspace-client/)
 [![CI](https://github.com/vitorsilverio/dspace-client/actions/workflows/ci.yml/badge.svg)](https://github.com/vitorsilverio/dspace-client/actions/workflows/ci.yml)
 
 A Python client for the REST API of [DSpace](https://dspace.org), version 7 or later. It is tested on real DSpace 7, 8, 9

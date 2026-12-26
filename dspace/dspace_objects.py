@@ -299,9 +299,22 @@ class DSpaceMetadataField(DSpaceObject):
     """A metadata field, such as title in the dc schema."""
 
     type: str = "metadatafield"
+    # The one of its schema. Servers send it, and new fields don't have it yet
+    prefix: str | None = None
     element: str
     qualifier: str | None = None
     scopeNote: str | None = None
+
+    @property
+    def full_name(self) -> str:
+        """The name to use in metadata, such as dc.contributor.author."""
+        return ".".join(part for part in (self.prefix, self.element, self.qualifier) if part)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _unwrap_schema(cls, data: Any) -> Any:
+        schema = (data.get("_embedded") or {}).get("schema") if isinstance(data, dict) else None
+        return {**data, "prefix": schema["prefix"]} if schema else data
 
 
 class License(BaseModel):

@@ -105,7 +105,10 @@ class AsyncRegistriesMixin(AsyncDSpaceHttp):
 
     async def update_metadata_field(self, field: DSpaceMetadataField) -> DSpaceMetadataField:
         """Save a field that came from the server. Only its scope note can change."""
-        return await self._put(DSpaceMetadataField, f"{FIELDS}/{ref_id(field)}", field)
+        # The server doesn't take the prefix, which is of the schema
+        return await self._put(
+            DSpaceMetadataField, f"{FIELDS}/{ref_id(field)}", field.model_copy(update={"prefix": None})
+        )
 
     async def delete_metadata_field(self, field: Ref):
         """Delete a field."""

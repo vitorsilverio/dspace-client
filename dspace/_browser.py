@@ -1,5 +1,7 @@
 """Logging in through a browser window, for the methods where another site asks for the password."""
 
+import asyncio
+import threading
 import time
 from typing import Any
 
@@ -23,7 +25,24 @@ def token_in(headers: list[dict[str, str]]) -> str | None:
     return None
 
 
-def wait_for_token(location: str, servers: tuple[str, ...], browser: str, timeout: float, headless: bool) -> str:
+async def wait_for_token_in_thread(*args: Any) -> str:
+    """The same as ``wait_for_token``, while other tasks go on. Cancelling it closes the window."""
+    cancelled = threading.Event()
+    try:
+        return await asyncio.to_thread(wait_for_token, *args, cancelled)
+    finally:
+        # A thread can't be stopped from outside, and the program only ends after all of them
+        cancelled.set()
+
+
+def wait_for_token(
+    location: str,
+    servers: tuple[str, ...],
+    browser: str,
+    timeout: float,
+    headless: bool,
+    cancelled: threading.Event | None = None,
+) -> str:
     """Open the login page in a new window, and wait until the user is back at the server."""
     try:
         from playwright.sync_api import Error
@@ -43,12 +62,15 @@ def wait_for_token(location: str, servers: tuple[str, ...], browser: str, timeou
             page = context.new_page()
             deadline = time.monotonic() + timeout
             try:
-                page.goto(location, timeout=timeout * 1000, wait_until="commit")
+                # The page goes on opening after this short time, and the loop below can be cancelled
+                page.goto(location, timeout=min(timeout, 1) * 1000, wait_until="commit")
             except Error:
                 # The address may not open, but the answers that came before it still count. When nothing opened, the
                 # window shows the error and stays there for the user to try again or close
                 pass
             while time.monotonic() < deadline:
+                if cancelled and cancelled.is_set():
+                    raise DSpaceAuthenticationError("The login was cancelled")
                 while answers:
                     answer = answers.pop(0)
                     # Only the DSpace server can say who logged in
