@@ -22,6 +22,9 @@ run them on a real DSpace.
 - [Statistics and reports](#statistics-and-reports)
 - [Subscriptions and requests](#subscriptions-and-requests)
 - [Looking after the server](#looking-after-the-server)
+- [ORCID](#orcid)
+- [Quality assurance and suggestions](#quality-assurance-and-suggestions)
+- [Working with other systems](#working-with-other-systems)
 - [Logging in with a browser](#logging-in-with-a-browser)
 - [Errors](#errors)
 
@@ -389,6 +392,79 @@ client.update_alert(alert)
 ```
 Since DSpace 10, `client.find_audit_events(item)` tells who changed something and when, if the server has it on
 (`audit.enabled`).
+
+## ORCID
+A researcher can connect their profile with ORCID, if the server has it on (`orcid.synchronization-enabled`). They agree
+on the site of ORCID, which sends the browser back with a code:
+```py
+me = client.get_current_user()
+client.connect_orcid(me, code)
+client.set_orcid_preferences(me, publications=True, profile=[OrcidProfileData.BIOGRAPHICAL])
+```
+From then on, what changes in the repository waits in a queue. Only the owner of the profile can see it and send it:
+```py
+for entry in client.get_orcid_queue(client.get_profile_item(me)).objects:
+    sent = client.send_to_orcid(entry)
+    print(entry.description, "sent" if sent.successful else sent.responseMessage)
+```
+With `mode=OrcidMode.BATCH` the server sends them by itself, when its script `orcid-bulk-push` runs. DSpace 7 to 9 only
+fill the queue if `event.dispatcher.default.consumers` has `orcidqueue` in it.
+
+## Quality assurance and suggestions
+Since DSpace 8, services such as OpenAIRE can tell what is missing in the items, if the server has it on
+(`qaevents.enabled`). Accepting an event changes the item:
+```py
+for topic in client.get_quality_topics("openaire").objects:
+    for event in client.get_quality_events(topic).objects:
+        print(event.title, event.topic, event.trust, event.message)
+        if event.trust > 0.9:
+            client.decide_quality_event(event, QualityEventStatus.ACCEPTED)
+```
+Users can also ask for an item to be withdrawn, or to come back, and it gets to the managers in the same way:
+```py
+client.request_correction(item, "request-withdrawn", "This is an older version of the article")
+```
+The server can look for publications of the people in the repository too. Each one becomes a submission or is discarded:
+```py
+for suggestion in client.get_suggestions(person, "openaire").objects:
+    if suggestion.score > 80:
+        client.accept_suggestion(suggestion, collection)
+    else:
+        client.discard_suggestion(suggestion)
+```
+
+## Working with other systems
+A collection can copy its items from another repository through OAI-PMH:
+```py
+client.set_collection_harvest(collection, "https://demo.dspace.org/server/oai/request", metadata_format="dim")
+client.wait_for_process(client.run_harvest(collection))
+print(client.get_collection_harvest(collection).harvest_message)
+```
+With COAR Notify, since DSpace 8, the repository exchanges messages with other systems, such as to ask for a peer review.
+An administrator says which systems those are, and people choose them in a submission:
+```py
+reviews = client.create_notify_service(
+    "Reviews",
+    "https://reviews.example.org/inbox",
+    lower_ip="192.0.2.1",
+    upper_ip="192.0.2.9",
+    patterns=[NotifyPattern(pattern="request-review")],
+)
+client.set_submission_notify_services(submission, "request-review", [reviews])
+article = client.get_submission_item(submission)
+client.submit(submission)
+for request in client.get_notify_requests(article):
+    print(request.serviceName, request.status)
+```
+Until [a fault in DSpace](https://github.com/DSpace/DSpace/issues/13373) is fixed, the server only delivers the first
+message after it starts, and shows the others as sent too.
+
+`client.register_doi(item)` gives an item a DOI, on servers with a provider for them, and Signposting tells machines what
+is around an item:
+```python
+for link in client.get_typed_links(item):
+    print(link.rel, link.href)
+```
 
 ## Logging in with a browser
 With Shibboleth, OIDC, ORCID and SAML, another site asks for the password. The client opens a window for it, waits for the

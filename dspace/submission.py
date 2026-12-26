@@ -26,6 +26,7 @@ from dspace.dspace_objects import Submission
 from dspace.dspace_objects import SubmissionAccessOptions
 from dspace.dspace_objects import SubmissionDefinition
 from dspace.dspace_objects import SubmissionForm
+from dspace.dspace_objects import SubmissionNotifyOptions
 from dspace.dspace_objects import SubmissionSection
 from dspace.dspace_objects import SubmissionUploadOptions
 from dspace.dspace_objects import SupervisionOrder
@@ -38,6 +39,7 @@ WORKFLOW_ITEMS = "api/workflow/workflowitems"
 EDIT_ITEMS = "api/core/edititems"
 DEFINITIONS = "api/config/submissiondefinitions"
 LICENSES = "api/config/submissioncclicenses"
+NOTIFY_OPTIONS = "api/config/submissioncoarnotifyconfigs"
 SUPERVISION = "api/core/supervisionorders"
 
 S = TypeVar("S", bound=Submission)
@@ -210,6 +212,23 @@ class SubmissionMixin(DSpaceHttp):
             patches.append(MetadataPatch(op=PatchOperation.REPLACE, path=path, value=discoverable))
         return self.patch_submission(submission, patches) if patches else submission
 
+    def set_submission_notify_services(self, submission: S, pattern: str, services: Iterable[Ref]) -> S:
+        """Ask COAR Notify services for something when the item is published, such as request-review.
+
+        They replace the ones that were there. See ``find_notify_services``. Needs DSpace 8 or later.
+        """
+        path = f"/sections/{self.__section_of_type(submission, 'coarnotify')}/{pattern}"
+        section = submission.sections.get(path.split("/")[2]) or {}
+        # From the last one, because the others move after each removal
+        patches = [
+            MetadataPatch(op=PatchOperation.REMOVE, path=f"{path}/{index}")
+            for index in reversed(range(len(section.get(pattern) or [])))
+        ]
+        ids = [int(ref_id(service)) for service in services]
+        if ids:
+            patches.append(MetadataPatch(op=PatchOperation.ADD, path=f"{path}/-", value=ids))
+        return self.patch_submission(submission, patches) if patches else submission
+
     def patch_submission(self, submission: S, patches: list[MetadataPatch]) -> S:
         """Change any part of it, with paths such as ``/sections/traditionalpageone/dc.title/0``."""
         return self._patch(type(submission), _path(submission), patches)
@@ -363,6 +382,10 @@ class SubmissionMixin(DSpaceHttp):
     def get_submission_access_options(self, name: Ref = "itemAccessConditions") -> SubmissionAccessOptions:
         """The options for who sees the item. They have the name of their step."""
         return self._get(SubmissionAccessOptions, f"api/config/submissionaccessoptions/{ref_id(name)}")
+
+    def get_submission_notify_options(self, name: Ref = "coarnotify") -> SubmissionNotifyOptions:
+        """The requests to COAR Notify services that a submission can have. Needs DSpace 8 or later."""
+        return self._get(SubmissionNotifyOptions, f"{NOTIFY_OPTIONS}/{ref_id(name)}")
 
     def get_cc_licenses(self, page: int = 0, size: int = 20) -> DSpaceResponsePage:
         """The Creative Commons licenses to choose from, with the questions to answer."""

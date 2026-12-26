@@ -4,6 +4,9 @@ from dspace.administration import AdministrationMixin
 from dspace.contact import ContactMixin
 from dspace.content import ContentMixin
 from dspace.discovery import DiscoveryMixin
+from dspace.interoperability import InteroperabilityMixin
+from dspace.orcid import OrcidMixin
+from dspace.quality import QualityMixin
 from dspace.registries import RegistriesMixin
 from dspace.relations import RelationsMixin
 from dspace.statistics import StatisticsMixin
@@ -24,5 +27,8 @@ class DSpaceClient(
     AdministrationMixin,
     StatisticsMixin,
     ContactMixin,
+    OrcidMixin,
+    QualityMixin,
+    InteroperabilityMixin,
 ):
     """A client for the REST API of a DSpace server, version 7 or later."""

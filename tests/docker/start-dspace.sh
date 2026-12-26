@@ -1,9 +1,37 @@
 #!/bin/bash
 set -e
 cd /dspace/config
-# Turns on what DSpace ships in comments: the steps for access and Creative Commons in a submission, and two workflows
-sed -i '/submission-process name="traditional"/,/<\/submission-process>/ s#<!-- *\(<step id="\(itemAccessConditions\|cclicense\)"/>\) *-->#\1#' item-submission.xml
+# Turns on what DSpace ships in comments: the steps for access, Creative Commons and COAR Notify in a submission, and
+# two workflows
+sed -i '/submission-process name="traditional"/,/<\/submission-process>/ s#<!-- *\(<step id="\(itemAccessConditions\|cclicense\|coarnotify\)"/>\) *-->#\1#' item-submission.xml
 sed -i 's#<!-- *\(<entry key="123456789/[45]" .*/>\) *-->#\1#' spring/api/workflow.xml
+if [ ! -f /tmp/configured ]; then
+  # Items only get a DOI when an administrator asks for it. Nothing sends them to DataCite
+  sed -i '/<\/beans>/d' spring/api/identifier-service.xml
+  cat >> spring/api/identifier-service.xml <<'XML'
+  <bean id="org.dspace.identifier.DOIIdentifierProvider" class="org.dspace.identifier.VersionedDOIIdentifierProvider">
+    <property name="configurationService" ref="org.dspace.services.ConfigurationService"/>
+    <property name="DOIConnector" ref="org.dspace.identifier.doi.DOIConnector"/>
+    <property name="filter" ref="type_filter"/>
+  </bean>
+  <bean id="org.dspace.identifier.doi.DOIConnector" class="org.dspace.identifier.doi.DataCiteConnector">
+    <property name="DATACITE_SCHEME" value="http"/>
+    <property name="DATACITE_HOST" value="idp"/>
+    <property name="DATACITE_DOI_PATH" value="/doi/"/>
+    <property name="DATACITE_METADATA_PATH" value="/metadata/"/>
+    <property name="disseminationCrosswalkName" value="DataCite"/>
+  </bean>
+</beans>
+XML
+  # Fills the ORCID queue when an item changes, which DSpace 7 to 9 don't do by default
+  sed -i '/^event.dispatcher.default.consumers/{/orcidqueue/!s/$/, orcidqueue/}' dspace.cfg
+  # Lets the REST API run the script that looks for suggestions, which is only for the command line. DSpace 7 has none
+  sed -i '/<\/beans>/d' spring/rest/scripts.xml
+  sed -n '/<bean id="import-\(openaire\|loader\)-suggestions"/,/<\/bean>/p' spring/api/scripts.xml \
+    | sed 's/<bean /<bean primary="true" /; s/Cli\(ScriptConfiguration\)\?"/\1"/' >> spring/rest/scripts.xml
+  echo '</beans>' >> spring/rest/scripts.xml
+  touch /tmp/configured
+fi
 
 /dspace/bin/dspace database migrate
 /dspace/bin/dspace create-administrator -e admin@example.org -f Test -l Admin -p admin -c en
