@@ -22,7 +22,8 @@ class Link(BaseModel):
 
 
 class Metadata(BaseModel):
-    value: str
+    # Old content can have empty values
+    value: str | None
     language: str | None = None
     authority: str | None = None
     confidence: int | None = None

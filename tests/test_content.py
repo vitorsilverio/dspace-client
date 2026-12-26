@@ -53,6 +53,11 @@ def test_replacing_metadata_keeps_the_other_properties(server, logged_in):
     assert "_links" not in sent
 
 
+def test_reads_empty_metadata_values(server, logged_in):
+    server.replies["GET", f"{API}/core/collections/c"] = {**COLLECTION, "metadata": {"dc.rights": [{"value": None}]}}
+    assert logged_in.get_collection("c").metadata["dc.rights"][0].value is None
+
+
 def test_saving_an_object_leaves_its_links_out(server, logged_in):
     path = f"{API}/core/metadataschemas/7"
     schema = {"id": 7, "prefix": "x", "namespace": "n", "type": "metadataschema", "_links": {"self": {"href": "h"}}}
