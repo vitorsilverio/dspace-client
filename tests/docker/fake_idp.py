@@ -1,10 +1,9 @@
 """An OpenID Connect provider where everyone is already logged in as the same person."""
 
 import json
+import os
 from http.server import BaseHTTPRequestHandler
 from http.server import ThreadingHTTPServer
-from urllib.parse import parse_qs
-from urllib.parse import urlencode
 from urllib.parse import urlsplit
 
 USER = {
@@ -14,15 +13,16 @@ USER = {
     "given_name": "Browser",
     "family_name": "User",
 }
+# Where DSpace waits for the browser. A provider only sends people to the addresses that it knows
+BACK = f"http://localhost:{os.environ['DSPACE_PORT']}/server/api/authn/oidc?code=test"
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         if url.path == "/authorize":
-            query = parse_qs(url.query)
             self.send_response(302)
-            self.send_header("Location", f"{query['redirect_uri'][0]}?{urlencode({'code': 'test'})}")
+            self.send_header("Location", BACK)
             self.end_headers()
         elif url.path == "/userinfo":
             self.send_json(USER)
