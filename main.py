@@ -7,5 +7,5 @@ def main():
     print(client.get_items())
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

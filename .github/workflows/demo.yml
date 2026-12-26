@@ -20,8 +20,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.13"
-      - run: pipx install poetry
-      - run: poetry env use 3.13
+          python-version: "3.15"
+      - run: pipx install poetry==2.5.3
+      - run: poetry env use 3.15
       - run: poetry install
       - run: poetry run pytest -m demo -rP

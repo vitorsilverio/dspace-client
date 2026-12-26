@@ -4,11 +4,22 @@ import time
 
 import pytest
 
-from dspace import (
-    DSpaceApiError, DSpaceApiObject, DSpaceAuthenticationError, DSpaceClient, DSpaceCollection, DSpaceCommunity,
-    DSpaceEPerson, DSpaceEPersonGroup, DSpaceItem, DSpaceItemTemplate, DSpaceSessionExpiredError, EndpointGroup, Link,
-    LoginMethod, MetadataPatch, PatchOperation,
-)
+from dspace import DSpaceApiError
+from dspace import DSpaceApiObject
+from dspace import DSpaceAuthenticationError
+from dspace import DSpaceClient
+from dspace import DSpaceCollection
+from dspace import DSpaceCommunity
+from dspace import DSpaceEPerson
+from dspace import DSpaceEPersonGroup
+from dspace import DSpaceItem
+from dspace import DSpaceItemTemplate
+from dspace import DSpaceSessionExpiredError
+from dspace import EndpointGroup
+from dspace import Link
+from dspace import LoginMethod
+from dspace import MetadataPatch
+from dspace import PatchOperation
 
 
 def test_works_outside_the_repository_folder(server, tmp_path, monkeypatch):
@@ -23,13 +34,16 @@ def test_server_url_without_trailing_slash(server):
     assert client.get_items().page.totalElements == 1
 
 
-@pytest.mark.parametrize("method, key, model", [
-    ("get_communities", "communities", DSpaceCommunity),
-    ("get_collections", "collections", DSpaceCollection),
-    ("get_items", "items", DSpaceItem),
-    ("get_eperson_groups", "groups", DSpaceEPersonGroup),
-    ("get_epeople", "epersons", DSpaceEPerson),
-])
+@pytest.mark.parametrize(
+    "method, key, model",
+    [
+        ("get_communities", "communities", DSpaceCommunity),
+        ("get_collections", "collections", DSpaceCollection),
+        ("get_items", "items", DSpaceItem),
+        ("get_eperson_groups", "groups", DSpaceEPersonGroup),
+        ("get_epeople", "epersons", DSpaceEPerson),
+    ],
+)
 def test_lists(logged_in, method, key, model):
     page = getattr(logged_in, method)()
     objects = getattr(page.embedded, key)
@@ -87,17 +101,19 @@ def test_login_with_a_wrong_password(client):
 
 
 # The format of getWwwAuthenticateHeaderValue in DSpace, with every method it has
-ALL_LOGIN_METHODS = ", ".join([
-    'password realm="DSpace REST API"',
-    'ldap realm="DSpace REST API"',
-    'ip realm="DSpace REST API"',
-    'shibboleth realm="DSpace REST API", location="https://dspace.example.org/Shibboleth.sso/Login?target=https%3A%2F%2F'
-    'dspace.example.org"',
-    'oidc realm="DSpace REST API", location="https://idp.example.org/auth?client_id=dspace&response_type=code&'
-    'scope=openid email profile&redirect_uri=https%3A%2F%2Fdspace.example.org%2Fserver%2Fapi%2Fauthn%2Foidc"',
-    'orcid realm="DSpace REST API", location="https://orcid.org/oauth/authorize?client_id=APP-1&scope=/authenticate"',
-    'saml realm="DSpace REST API", location="https://dspace.example.org/server/saml2/authenticate/auth0"',
-])
+ALL_LOGIN_METHODS = ", ".join(
+    [
+        'password realm="DSpace REST API"',
+        'ldap realm="DSpace REST API"',
+        'ip realm="DSpace REST API"',
+        'shibboleth realm="DSpace REST API", location="https://dspace.example.org/Shibboleth.sso/Login?target=https%3A%2F%2F'
+        'dspace.example.org"',
+        'oidc realm="DSpace REST API", location="https://idp.example.org/auth?client_id=dspace&response_type=code&'
+        'scope=openid email profile&redirect_uri=https%3A%2F%2Fdspace.example.org%2Fserver%2Fapi%2Fauthn%2Foidc"',
+        'orcid realm="DSpace REST API", location="https://orcid.org/oauth/authorize?client_id=APP-1&scope=/authenticate"',
+        'saml realm="DSpace REST API", location="https://dspace.example.org/server/saml2/authenticate/auth0"',
+    ]
+)
 
 
 def test_login_methods(server, client):

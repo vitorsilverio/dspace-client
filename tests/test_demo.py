@@ -1,4 +1,5 @@
 """Read-only checks against the public DSpace demo site. Run with ``pytest -m demo``."""
+
 import pytest
 
 from dspace import DSpaceClient

@@ -42,5 +42,7 @@ The client follows the [DSpace REST Contract](https://github.com/DSpace/RestCont
 poetry install
 poetry run pytest            # offline, against a simulated server
 poetry run pytest -m demo    # read-only, against demo.dspace.org
+poetry run ruff check .
+poetry run ruff format .
 poetry run python scripts/check_licenses.py
 ```

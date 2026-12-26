@@ -9,47 +9,30 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: ${{ matrix.python-version }}
-      - run: pipx install poetry
-      - run: poetry env use ${{ matrix.python-version }}
-      - run: poetry install
-      - run: poetry run pytest
+  checks:
+    uses: ./.github/workflows/checks.yml
 
-  licenses:
+  # CodeQL runs from the repository's code scanning settings, so it has no file here
+  vulnerabilities:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.11"
-      - run: pipx install poetry
-      - run: poetry env use 3.11
-      - run: poetry install
-      - run: poetry run python scripts/check_licenses.py
+      - uses: actions/dependency-review-action@v5
 
-  package:
-    # Installs the built wheel by itself, the way someone gets it from PyPI
+  dependabot:
+    needs: [checks, vulnerabilities]
     runs-on: ubuntu-latest
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.user.login == 'dependabot[bot]'
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      - run: pipx install poetry
-      - run: poetry check --lock
-      - run: poetry build
-      - run: |
-          python -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install dist/*.whl
-          cd "$RUNNER_TEMP"
-          venv/bin/python -c "from dspace.dspace_client import _user_agent; ua = _user_agent(); print(ua); assert 'not installed' not in ua"
+      # This job only runs after the checks passed, so merge right away.
+      - run: gh pr merge --merge "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

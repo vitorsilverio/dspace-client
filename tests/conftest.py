@@ -3,13 +3,16 @@
 It copies what matters from the real backend: the ``/server`` context path, the
 CSRF cookie/header pair, the JWT login and the content type of uri-list requests.
 """
+
 import json
 import re
 import threading
 import time
 import uuid
-from dataclasses import dataclass, field
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from dataclasses import dataclass
+from dataclasses import field
+from http.server import BaseHTTPRequestHandler
+from http.server import ThreadingHTTPServer
 
 import jwt
 import pytest
@@ -23,9 +26,7 @@ DSO = {
     "name": "Test object",
     "handle": "123456789/1",
     "metadata": {
-        "dc.title": [
-            {"value": "Test object", "language": None, "authority": None, "confidence": -1, "place": 0}
-        ]
+        "dc.title": [{"value": "Test object", "language": None, "authority": None, "confidence": -1, "place": 0}]
     },
     "_links": {"self": {"href": "http://localhost/server/api"}},
 }
@@ -33,15 +34,32 @@ COLLECTION = {**DSO, "archivedItemsCount": 1, "type": "collection"}
 LISTS = {
     "/server/api/core/communities": ("communities", {**DSO, "archivedItemsCount": 1, "type": "community"}),
     "/server/api/core/collections": ("collections", COLLECTION),
-    "/server/api/core/items": ("items", {
-        **DSO, "inArchive": True, "discoverable": True, "withdrawn": False,
-        "lastModified": "2026-01-01T00:00:00.000+00:00", "entityType": None, "type": "item",
-    }),
+    "/server/api/core/items": (
+        "items",
+        {
+            **DSO,
+            "inArchive": True,
+            "discoverable": True,
+            "withdrawn": False,
+            "lastModified": "2026-01-01T00:00:00.000+00:00",
+            "entityType": None,
+            "type": "item",
+        },
+    ),
     "/server/api/eperson/groups": ("groups", {**DSO, "permanent": False, "type": "group"}),
-    "/server/api/eperson/epersons": ("epersons", {
-        **DSO, "netid": None, "lastActive": None, "canLogIn": True, "email": "someone@example.org",
-        "requireCertificate": False, "selfRegistered": False, "type": "eperson",
-    }),
+    "/server/api/eperson/epersons": (
+        "epersons",
+        {
+            **DSO,
+            "netid": None,
+            "lastActive": None,
+            "canLogIn": True,
+            "email": "someone@example.org",
+            "requireCertificate": False,
+            "selfRegistered": False,
+            "type": "eperson",
+        },
+    ),
 }
 TEMPLATE = {**DSO, "type": "itemtemplate"}
 WRITES = {
@@ -102,14 +120,20 @@ def _handler(fake: FakeDSpace):
             self.wfile.write(data)
 
         def _error(self, status, message):
-            self._send(status, {
-                "timestamp": "2026-01-01T00:00:00.000+00:00", "status": status,
-                "error": "Error", "message": message, "path": self.path,
-            })
+            self._send(
+                status,
+                {
+                    "timestamp": "2026-01-01T00:00:00.000+00:00",
+                    "status": status,
+                    "error": "Error",
+                    "message": message,
+                    "path": self.path,
+                },
+            )
 
         def _has_valid_token(self):
             try:
-                jwt.decode((self.headers.get("Authorization") or "")[len("Bearer "):], KEY, algorithms=["HS256"])
+                jwt.decode((self.headers.get("Authorization") or "")[len("Bearer ") :], KEY, algorithms=["HS256"])
             except jwt.InvalidTokenError:
                 return False
             return True
@@ -117,9 +141,14 @@ def _handler(fake: FakeDSpace):
         def _handle(self):
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
             path = self.path.split("?")[0]
-            fake.requests.append({
-                "method": self.command, "path": path, "headers": dict(self.headers), "body": body,
-            })
+            fake.requests.append(
+                {
+                    "method": self.command,
+                    "path": path,
+                    "headers": dict(self.headers),
+                    "body": body,
+                }
+            )
             match = re.search(r"DSPACE-XSRF-COOKIE=([^;]+)", self.headers.get("Cookie") or "")
             cookie = match[1] if match else None
             valid_csrf = cookie is not None and self.headers.get("X-XSRF-TOKEN") == cookie
@@ -138,10 +167,17 @@ def _handler(fake: FakeDSpace):
             if modifying and not valid_csrf:
                 return self._error(403, "Access is denied. Invalid CSRF token.")
             if path == "/server/api":
-                return self._send(200, {
-                    "dspaceUI": "http://localhost", "dspaceName": "Fake DSpace", "dspaceServer": fake.url,
-                    "dspaceVersion": "DSpace 10.2", "type": "root", "_links": {},
-                })
+                return self._send(
+                    200,
+                    {
+                        "dspaceUI": "http://localhost",
+                        "dspaceName": "Fake DSpace",
+                        "dspaceServer": fake.url,
+                        "dspaceVersion": "DSpace 10.2",
+                        "type": "root",
+                        "_links": {},
+                    },
+                )
             if path == "/server/api/security/csrf":
                 return self._send(204)
             if path == "/server/api/authn/login":
@@ -157,10 +193,14 @@ def _handler(fake: FakeDSpace):
                 return self._send(502, b"<html>Bad Gateway</html>", content_type="text/html")
             if path in LISTS and not modifying:
                 key, obj = LISTS[path]
-                return self._send(200, {
-                    "_embedded": {key: [obj]}, "_links": {},
-                    "page": {"size": 20, "totalElements": 1, "totalPages": 1, "number": 0},
-                })
+                return self._send(
+                    200,
+                    {
+                        "_embedded": {key: [obj]},
+                        "_links": {},
+                        "page": {"size": 20, "totalElements": 1, "totalPages": 1, "number": 0},
+                    },
+                )
             if path.endswith("/subgroups") and self.command == "POST":
                 if self.headers.get("Content-Type") != "text/uri-list":
                     return self._error(415, "Unsupported Media Type")

@@ -3,16 +3,28 @@ import logging
 import re
 import time
 import urllib.parse
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version
 from typing import TypeVar
 
 import jwt
-from httpx import Client, Response
+from httpx import Client
+from httpx import Response
 from pydantic import BaseModel
 
-from dspace.exceptions import DSpaceAuthenticationError, DSpaceSessionExpiredError, DSpaceApiError
-from dspace.dspace_objects import DSpaceApiObject, DSpaceResponsePage, DSpaceError, Link, DSpaceItemTemplate, \
-    DSpaceCollection, MetadataPatch, DSpaceEPersonGroup, EndpointGroup, LoginMethod
+from dspace.dspace_objects import DSpaceApiObject
+from dspace.dspace_objects import DSpaceCollection
+from dspace.dspace_objects import DSpaceEPersonGroup
+from dspace.dspace_objects import DSpaceError
+from dspace.dspace_objects import DSpaceItemTemplate
+from dspace.dspace_objects import DSpaceResponsePage
+from dspace.dspace_objects import EndpointGroup
+from dspace.dspace_objects import Link
+from dspace.dspace_objects import LoginMethod
+from dspace.dspace_objects import MetadataPatch
+from dspace.exceptions import DSpaceApiError
+from dspace.exceptions import DSpaceAuthenticationError
+from dspace.exceptions import DSpaceSessionExpiredError
 
 log = logging.getLogger(__name__)
 log.addHandler(logging.NullHandler())
@@ -28,7 +40,6 @@ def _user_agent() -> str:
 
 
 class DSpaceClient:
-
     def __init__(self, server: str, refresh_token_time: int = 5):
         # urljoin drops the last path segment ("server") when there is no trailing slash
         self.__base_url = server.rstrip("/") + "/"
@@ -53,17 +64,15 @@ class DSpaceClient:
         request.headers.pop("Authorization", None)
         response = self.__client.send(request)
         self.__check_response(response)
-        methods = re.findall(r'([\w-]+) realm="[^"]*"(?:,? *location="([^"]*)")?',
-                             response.headers.get("WWW-Authenticate", ""))
+        methods = re.findall(
+            r'([\w-]+) realm="[^"]*"(?:,? *location="([^"]*)")?', response.headers.get("WWW-Authenticate", "")
+        )
         return [LoginMethod(name=name, location=location or None) for name, location in methods]
 
     def login(self, username: str, password: str):
         """Log in with a user name and password, whether DSpace itself or LDAP checks them."""
         self.__ensure_xsrf_token()
-        response = self.__client.post(self.__url("api/authn/login"), data={
-            "user": username,
-            "password": password
-        })
+        response = self.__client.post(self.__url("api/authn/login"), data={"user": username, "password": password})
         self.__save_xsrf_token(response)
         if response.status_code != 200:
             raise DSpaceAuthenticationError()
@@ -75,9 +84,9 @@ class DSpaceClient:
         After those logins DSpace leaves the token in the ``Authorization-cookie`` cookie.
         """
         self.__ensure_xsrf_token()
-        response = self.__client.post(self.__url("api/authn/login"), headers={
-            "Authorization": f"Bearer {token.removeprefix('Bearer ')}"
-        })
+        response = self.__client.post(
+            self.__url("api/authn/login"), headers={"Authorization": f"Bearer {token.removeprefix('Bearer ')}"}
+        )
         self.__save_xsrf_token(response)
         if response.status_code != 200:
             raise DSpaceAuthenticationError()
@@ -105,7 +114,7 @@ class DSpaceClient:
         auth = self.__client.headers.get("Authorization")
         if not auth:
             return
-        jwt_token = jwt.decode(auth[len("Bearer "):], options={"verify_signature": False})
+        jwt_token = jwt.decode(auth[len("Bearer ") :], options={"verify_signature": False})
         seconds_left = jwt_token["exp"] - time.time()
         if seconds_left <= 0:
             log.error("Session Expired: Cannot refresh token")
@@ -135,7 +144,8 @@ class DSpaceClient:
                 status=response.status_code,
                 error=response.reason_phrase,
                 message=response.text[:500],
-                path=response.url.path)
+                path=response.url.path,
+            )
 
     def __request(self, method: str, path: str, **kwargs) -> Response:
         self.__refresh_token()
@@ -192,16 +202,19 @@ class DSpaceClient:
             collection = collection.uuid
         return self.__create_object(DSpaceItemTemplate, f"api/core/collections/{collection}/itemtemplate")
 
-    def create_collection_role(self, collection: DSpaceCollection | str,
-                               role_endpoint: EndpointGroup) -> DSpaceEPersonGroup:
+    def create_collection_role(
+        self, collection: DSpaceCollection | str, role_endpoint: EndpointGroup
+    ) -> DSpaceEPersonGroup:
         if isinstance(collection, DSpaceCollection):
             collection = collection.uuid
         return self.__create_object(DSpaceEPersonGroup, f"api/core/collections/{collection}/{role_endpoint}")
 
-    def update_item_template(self, item_template: DSpaceItemTemplate,
-                             metadata_patches: list[MetadataPatch]) -> DSpaceItemTemplate:
-        return self.__update_metadata(DSpaceItemTemplate, f"api/core/itemtemplates/{item_template.uuid}",
-                                      metadata_patches)
+    def update_item_template(
+        self, item_template: DSpaceItemTemplate, metadata_patches: list[MetadataPatch]
+    ) -> DSpaceItemTemplate:
+        return self.__update_metadata(
+            DSpaceItemTemplate, f"api/core/itemtemplates/{item_template.uuid}", metadata_patches
+        )
 
     def update_collection_metadata(self, collection: DSpaceCollection, metadata_patches: list[MetadataPatch]):
         return self.__update_metadata(DSpaceCollection, f"api/core/collections/{collection.id}", metadata_patches)
@@ -213,26 +226,32 @@ class DSpaceClient:
         response = self.__request("DELETE", f"api/core/collections/{uuid}/{role_endpoint}", timeout=timeout)
         return response.status_code == 204
 
-    def add_subgroup(self, group_parent: DSpaceEPersonGroup | str, group_child: DSpaceEPersonGroup | str,
-                     timeout: int = 60) -> bool:
+    def add_subgroup(
+        self, group_parent: DSpaceEPersonGroup | str, group_child: DSpaceEPersonGroup | str, timeout: int = 60
+    ) -> bool:
         if isinstance(group_parent, DSpaceEPersonGroup):
             group_parent = group_parent.uuid
         if isinstance(group_child, DSpaceEPersonGroup):
             group_child = group_child.uuid
         response = self.__request(
-            "POST", f"api/eperson/groups/{group_parent}/subgroups",
+            "POST",
+            f"api/eperson/groups/{group_parent}/subgroups",
             content=self.__url(f"api/eperson/groups/{group_child}"),
-            headers={"Content-Type": "text/uri-list"}, timeout=timeout)
+            headers={"Content-Type": "text/uri-list"},
+            timeout=timeout,
+        )
         return response.status_code == 204
 
-    def remove_subgroup(self, group_parent: DSpaceEPersonGroup | str, group_child: DSpaceEPersonGroup | str,
-                        timeout: int = 60) -> bool:
+    def remove_subgroup(
+        self, group_parent: DSpaceEPersonGroup | str, group_child: DSpaceEPersonGroup | str, timeout: int = 60
+    ) -> bool:
         if isinstance(group_parent, DSpaceEPersonGroup):
             group_parent = group_parent.uuid
         if isinstance(group_child, DSpaceEPersonGroup):
             group_child = group_child.uuid
         response = self.__request(
-            "DELETE", f"api/eperson/groups/{group_parent}/subgroups/{group_child}", timeout=timeout)
+            "DELETE", f"api/eperson/groups/{group_parent}/subgroups/{group_child}", timeout=timeout
+        )
         return response.status_code == 204
 
     def get_last_execution_error(self) -> DSpaceError | None:

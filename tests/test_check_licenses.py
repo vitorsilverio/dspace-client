@@ -1,7 +1,8 @@
 from email.message import Message
 
 import pytest
-from check_licenses import is_allowed, license_of
+from check_licenses import is_allowed
+from check_licenses import license_of
 
 
 def metadata(*headers):
@@ -11,26 +12,35 @@ def metadata(*headers):
     return message
 
 
-@pytest.mark.parametrize("expression, allowed", [
-    ("MIT", True),
-    ("MPL-2.0", True),
-    ("MIT OR Apache-2.0", True),
-    ("Apache-2.0 OR GPL-3.0-only", True),
-    ("MIT AND GPL-3.0-only", False),
-    ("MIT AND (Apache-2.0 OR BSD-2-Clause)", True),
-    ("MPL-2.0 AND (MIT OR GPL-3.0-only)", False),  # mixed expressions need a person to look
-    ("Mozilla Public License 2.0 (MPL 2.0)", True),
-    ("GPL-3.0-only", False),
-    ("unknown", False),
-])
+@pytest.mark.parametrize(
+    "expression, allowed",
+    [
+        ("MIT", True),
+        ("MPL-2.0", True),
+        ("MIT OR Apache-2.0", True),
+        ("Apache-2.0 OR GPL-3.0-only", True),
+        ("MIT AND GPL-3.0-only", False),
+        ("MIT AND (Apache-2.0 OR BSD-2-Clause)", True),
+        ("MPL-2.0 AND (MIT OR GPL-3.0-only)", False),  # mixed expressions need a person to look
+        ("Mozilla Public License 2.0 (MPL 2.0)", True),
+        ("GPL-3.0-only", False),
+        ("unknown", False),
+    ],
+)
 def test_is_allowed(expression, allowed):
     assert is_allowed(expression) is allowed
 
 
 def test_license_of_prefers_the_spdx_expression():
-    assert license_of(metadata(
-        ("License-Expression", "MIT"), ("Classifier", "License :: OSI Approved :: BSD License"),
-    )) == "MIT"
+    assert (
+        license_of(
+            metadata(
+                ("License-Expression", "MIT"),
+                ("Classifier", "License :: OSI Approved :: BSD License"),
+            )
+        )
+        == "MIT"
+    )
 
 
 def test_license_of_falls_back_to_classifiers_then_to_the_free_text():

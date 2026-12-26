@@ -3,18 +3,30 @@
 Run it in the project's environment: it checks every package there, which means the
 runtime, test and transitive dependencies.
 """
+
 import re
 import sys
 from importlib.metadata import distributions
 
 ALLOWED = {
     # SPDX identifiers
-    "0BSD", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT", "MIT-0", "PSF-2.0",
+    "0BSD",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "PSF-2.0",
     # Weak copyleft: fine for a dependency we do not modify or bundle (certifi)
     "MPL-2.0",
     # The same licenses as trove classifiers
-    "Apache Software License", "BSD License", "ISC License (ISCL)", "MIT License",
-    "Mozilla Public License 2.0 (MPL 2.0)", "Python Software Foundation License",
+    "Apache Software License",
+    "BSD License",
+    "ISC License (ISCL)",
+    "MIT License",
+    "Mozilla Public License 2.0 (MPL 2.0)",
+    "Python Software Foundation License",
 }
 
 
@@ -22,7 +34,8 @@ def license_of(metadata) -> str:
     if expression := metadata.get("License-Expression"):
         return expression
     classifiers = [
-        c.split(" :: ")[-1] for c in metadata.get_all("Classifier", [])
+        c.split(" :: ")[-1]
+        for c in metadata.get_all("Classifier", [])
         if c.startswith("License ::") and c != "License :: OSI Approved"
     ]
     if classifiers:

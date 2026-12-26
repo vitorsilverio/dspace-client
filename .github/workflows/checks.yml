@@ -1,0 +1,72 @@
+# Everything that must pass before a merge or a release
+name: Checks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  POETRY_VERSION: "2.5.3"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - run: pipx install "poetry==$POETRY_VERSION"
+      - run: poetry env use 3.15
+      - run: poetry install
+      # ruff is pinned in pyproject.toml, so a new release can't break the build
+      # until Dependabot proposes it.
+      - run: poetry run ruff check --output-format=github .
+      - run: poetry run ruff format --check --diff .
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pipx install "poetry==$POETRY_VERSION"
+      - run: poetry env use ${{ matrix.python-version }}
+      - run: poetry install
+      - run: poetry run pytest
+
+  licenses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pipx install "poetry==$POETRY_VERSION"
+      - run: poetry env use 3.11
+      - run: poetry install
+      - run: poetry run python scripts/check_licenses.py
+
+  package:
+    # Installs the built wheel by itself, the way someone gets it from PyPI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - run: pipx install "poetry==$POETRY_VERSION"
+      - run: poetry check --lock
+      - run: poetry build
+      - run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install dist/*.whl
+          cd "$RUNNER_TEMP"
+          venv/bin/python -c "from dspace.dspace_client import _user_agent; ua = _user_agent(); print(ua); assert 'not installed' not in ua"
