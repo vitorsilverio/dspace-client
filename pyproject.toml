@@ -22,8 +22,11 @@ ruff = "==0.17.8"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["scripts"]
-addopts = "-m 'not demo'"
-markers = ["demo: read-only checks against demo.dspace.org (needs network)"]
+addopts = "-m 'not demo and not server'"
+markers = [
+    "demo: read-only checks against demo.dspace.org (needs network)",
+    "server: checks that write to a disposable DSpace (needs Docker)",
+]
 
 [tool.ruff]
 line-length = 120

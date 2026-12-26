@@ -201,4 +201,4 @@ def test_context_manager_closes_the_connection(server):
 
 
 def test_does_not_configure_logging_for_the_application():
-    assert all(isinstance(h, logging.NullHandler) for h in logging.getLogger("dspace.dspace_client").handlers)
+    assert all(isinstance(h, logging.NullHandler) for h in logging.getLogger("dspace._http").handlers)

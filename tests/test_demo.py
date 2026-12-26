@@ -42,3 +42,19 @@ def test_login_and_read_as_administrator():
         client.login("dspacedemo+admin@gmail.com", "dspace")
         assert client.get_eperson_groups(size=5).embedded.groups
         assert client.get_epeople(size=5).embedded.epersons
+
+
+def test_search_and_browse(demo):
+    results = demo.search(dso_type="item", size=5)
+    print(results.page)
+    item = results.hits[0].object
+    assert demo.get_item(item.uuid).handle == item.handle
+    assert demo.find_by_identifier(item.handle).uuid == item.uuid
+    assert demo.get_item_owning_collection(item).name
+    assert demo.get_browse_items("title", size=5).objects
+    assert demo.search_facets()
+
+
+def test_goes_through_several_pages(demo):
+    page = demo.get_top_communities(size=1)
+    assert len(list(demo.iterate(page))) == page.page.totalElements

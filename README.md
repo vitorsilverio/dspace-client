@@ -16,6 +16,26 @@ print(client.get_items())
 
 The client follows the [DSpace REST Contract](https://github.com/DSpace/RestContract).
 
+### Communities, collections and items
+```python
+from dspace import SearchFilter
+
+community = client.create_community({"dc.title": "Theses"})
+collection = client.create_collection({"dc.title": "Physics"}, community)
+item = client.create_item({"dc.title": "On light", "dc.contributor.author": ["Doe, Jane"]}, collection)
+
+bundle = client.create_bundle(item)
+file = client.upload_bitstream(bundle, "thesis.pdf")
+client.download_bitstream(file, "copy.pdf")
+
+results = client.search("light", dso_type="item", filters=[SearchFilter(name="author", value="Doe, Jane")])
+for hit in client.iterate(results):
+    print(hit.object.name)
+```
+
+Methods that return a list give one page. `client.iterate(page)` goes through the results of that page and the next ones.
+Methods that take an object also take its uuid or id.
+
 ### Logging in
 `client.get_login_methods()` lists the login methods enabled on the server.
 
@@ -36,13 +56,25 @@ The client follows the [DSpace REST Contract](https://github.com/DSpace/RestCont
 - Autorefresh token
 - Auto XSRF token
 - Objects are pydantic friendly not dicts
+- Communities, collections, items, bundles and bitstreams: read, create, change and delete, with upload and download
+- Search with filters and facets, browse, and find by handle or DOI
+- Metadata schemas and fields, and bitstream formats
 
 ## Development
 ```
 poetry install
 poetry run pytest            # offline, against a simulated server
 poetry run pytest -m demo    # read-only, against demo.dspace.org
+poetry run pytest -m server  # creates and deletes content on a local DSpace, see below
 poetry run ruff check .
 poetry run ruff format .
 poetry run python scripts/check_licenses.py
 ```
+
+The `server` tests need Docker. This starts an empty DSpace at http://localhost:8080/server, which takes a minute or two
+to answer, and removes it at the end:
+```
+docker compose -f tests/docker/docker-compose.yml up --detach
+docker compose -f tests/docker/docker-compose.yml down --volumes
+```
+Set `DSPACE_VERSION=dspace-9_x` before the first command to use another version.
