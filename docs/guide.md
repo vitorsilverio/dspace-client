@@ -29,7 +29,7 @@ public can be read without logging in.
 client.login("dspacedemo+admin@gmail.com", "dspace")
 ```
 The client renews the login while it is in use. To see the ways to log in that a server has, use
-`client.get_login_methods()`. For Shibboleth, OIDC, ORCID and SAML, see [Logging in](../README.md#logging-in).
+`client.get_login_methods()`. For Shibboleth, OIDC, ORCID and SAML, see [Logging in](https://github.com/vitorsilverio/dspace-client/blob/main/README.md#logging-in).
 
 `logout()` ends every session of that user, in other programs too. To only close the connection, use `close()`, or a
 `with` block:

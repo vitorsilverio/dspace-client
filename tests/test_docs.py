@@ -42,6 +42,12 @@ def test_links_between_pages(page):
             assert (ROOT / page).parent.joinpath(link).exists(), link
 
 
+def test_the_site_has_every_method():
+    reference = "".join(page.read_text(encoding="utf-8") for page in ROOT.glob("docs/reference/*.md"))
+    for part in DSpaceClient.__mro__[:-1]:
+        assert f"::: {part.__module__}.{part.__name__}\n" in reference
+
+
 @pytest.mark.server
 @pytest.mark.parametrize("page", PAGES)
 def test_examples_run(page, tmp_path, monkeypatch):

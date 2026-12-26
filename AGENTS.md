@@ -41,6 +41,8 @@ short sentences.
   which endpoint is called. Mention what would surprise them: who may do it, what is lost, or which DSpace version it needs.
 - Something new to do with the library goes in `docs/guide.md`, with an example. The examples of the guide and the README
   run in the tests, in order, so they must work.
+- The [site](https://vitorsilverio.github.io/dspace-client/) has the README, the guide and a reference made from the
+  docstrings, and is published when `main` changes. A new module needs a page in `docs/reference` and in `mkdocs.yml`.
 - Update the table of what is covered in the README.
 
 ## Code
