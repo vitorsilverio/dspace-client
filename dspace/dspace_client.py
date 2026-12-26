@@ -140,7 +140,7 @@ class DSpaceClient:
         except (ValueError, TypeError):
             # Not the DSpace error format, e.g. an HTML page from a proxy in front of it
             return DSpaceError(
-                timestamp=datetime.datetime.now(datetime.timezone.utc),
+                timestamp=datetime.datetime.now(datetime.UTC),
                 status=response.status_code,
                 error=response.reason_phrase,
                 message=response.text[:500],

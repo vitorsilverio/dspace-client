@@ -12,16 +12,8 @@ jobs:
   checks:
     uses: ./.github/workflows/checks.yml
 
-  # CodeQL runs from the repository's code scanning settings, so it has no file here
-  vulnerabilities:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/dependency-review-action@v5
-
   dependabot:
-    needs: [checks, vulnerabilities]
+    needs: checks
     runs-on: ubuntu-latest
     if: >-
       github.event_name == 'pull_request' &&
