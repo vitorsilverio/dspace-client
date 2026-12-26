@@ -45,13 +45,21 @@ Follow the conventions in `AGENTS.md`, and use the helpers in `dspace/_http.py`:
 
 A list of a new type of object also needs its name in `DSpaceObjectList`.
 
+Then make the async version with `poetry run python scripts/make_async.py`.
+
 ## 5. Test it
 1. Unit: in `tests/`, with `server.replies` for the answers and `server.last` for what was sent.
 2. Server: in `tests/test_server.py`, create, read, change and delete. If an older DSpace doesn't have it, skip the test
    for that version and say it in the docstring.
 3. Demo: in `tests/test_demo.py`, a check that only reads.
 
-Run the server tests on the oldest and the newest DSpace, with `DSPACE_VERSION=dspace-7_x` and `dspace-10_x`. The CI runs
+Take the operations out of `.github/contract-coverage.toml`, and compare it with the tests:
+```
+poetry run pytest -m server --requests /tmp/requests
+poetry run python scripts/check_coverage.py /tmp/rest-contract /tmp/requests
+```
+
+Run the server tests on the oldest and the newest DSpace, with and without `--async`, with `DSPACE_VERSION=dspace-7_x` and `dspace-10_x`. The CI runs
 all of them.
 
 ## 6. Document it

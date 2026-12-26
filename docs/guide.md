@@ -26,6 +26,7 @@ run them on a real DSpace.
 - [Quality assurance and suggestions](#quality-assurance-and-suggestions)
 - [Working with other systems](#working-with-other-systems)
 - [Logging in with a browser](#logging-in-with-a-browser)
+- [Async](#async)
 - [Errors](#errors)
 
 Every method has a docstring, so `help(DSpaceClient.search)` and your editor explain its arguments.
@@ -479,6 +480,51 @@ print(client.get_current_user().email)
 It uses the Chrome of the computer. `browser="msedge"` uses Edge, and `browser="firefox"` works after
 `playwright install firefox`. When the server has more than one of these logins, say which one, as in
 `client.login_with_browser("orcid")`. The window doesn't have the logins that are saved in the user's own browser.
+
+## Async
+`AsyncDSpaceClient` is for programs with asyncio, such as a web server or an interface that can't stop while it waits. It
+has the same methods, with the same arguments and answers. The ones that ask the server for something need an `await`:
+```python
+import asyncio
+
+from dspace import AsyncDSpaceClient
+
+
+async def main():
+    async with AsyncDSpaceClient("https://demo.dspace.org/server/") as async_client:
+        results = await async_client.search("water", dso_type="item")
+        print(results.page.totalElements)
+
+        # iterate goes in an async for, and asks for the next pages as needed
+        async for community in async_client.iterate(await async_client.get_communities(size=50)):
+            print(community.name)
+
+
+asyncio.run(main())
+```
+It connects at the start of the `async with` block. Without a block, use
+`client = await AsyncDSpaceClient(address).connect()`, and `await client.close()` at the end.
+
+One client can do several things at the same time. A limit keeps the server from getting too many requests at once:
+```python
+async def count_files():
+    limit = asyncio.Semaphore(5)
+
+    async with AsyncDSpaceClient("https://demo.dspace.org/server/") as async_client:
+
+        async def count(item):
+            async with limit:
+                bundles = await async_client.get_item_bundles(item)
+                return item.name, len(bundles.objects)
+
+        found = await async_client.search(dso_type="item", size=20)
+        return await asyncio.gather(*(count(hit.object) for hit in found.hits))
+
+
+print(asyncio.run(count_files()))
+```
+`async with client.acting_as(user)` only counts for the task that it is in and the ones started inside it. The files that
+are uploaded or saved are read and written a piece at a time in the same thread, so a slow disk can hold up the rest.
 
 ## Errors
 A refused request raises `DSpaceApiError`:

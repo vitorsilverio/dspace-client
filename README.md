@@ -17,6 +17,9 @@ for hit in client.search("water", dso_type="item").hits:
     print(hit.object.name)
 ```
 
+There is an `AsyncDSpaceClient` with the same methods, for
+[programs with asyncio](https://github.com/vitorsilverio/dspace-client/blob/main/docs/guide.md#async).
+
 With a login that is allowed to, it also creates and changes content:
 ```python
 client.login("dspacedemo+admin@gmail.com", "dspace")
@@ -44,10 +47,12 @@ The client follows the [DSpace REST Contract](https://github.com/DSpace/RestCont
 | Submission, workflow, versions, relationships, vocabularies and external sources | 0.6.0 |
 | Scripts and processes, statistics, reports, alerts, audit, subscriptions, requests for copies and feedback | 0.7.0 |
 | ORCID, quality assurance, corrections, suggestions, COAR Notify, OAI harvesting, DOI and Signposting | 0.8.0 |
-| Async client | 0.9.0 |
+| All of the above with asyncio | 0.9.0 |
 | The whole contract, with a stable API | 1.0.0 |
 
-The [milestones](https://github.com/vitorsilverio/dspace-client/milestones) show what is done. Until 1.0.0, a new version
+The checks compare the tests with the contract. What no test calls on a real server yet, and why, is in
+[contract-coverage.toml](https://github.com/vitorsilverio/dspace-client/blob/main/.github/contract-coverage.toml), and the
+[milestones](https://github.com/vitorsilverio/dspace-client/milestones) show what is done. Until 1.0.0, a new version
 can change existing methods.
 
 ## Logging in
@@ -68,6 +73,8 @@ poetry run pytest            # offline, against a simulated server
 poetry run pytest -m demo    # read-only, against demo.dspace.org
 poetry run pytest -m server  # creates and deletes content on a local DSpace, see below
 poetry run pytest -m browser # logs in to that DSpace with Chrome
+poetry run pytest --async    # with AsyncDSpaceClient. It goes with the other options too
+poetry run python scripts/make_async.py  # makes the async methods again, after changing the others
 poetry run ruff check .
 poetry run ruff format .
 poetry run python scripts/check_licenses.py

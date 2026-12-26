@@ -42,17 +42,22 @@ def test_works_outside_the_repository_folder(server, tmp_path, monkeypatch):
         (500, {}, b"broken", "500"),
     ],
 )
-def test_address_of_something_else(monkeypatch, status, headers, body, message):
+def test_address_of_something_else(monkeypatch, server, status, headers, body, message):
     closed = []
-    monkeypatch.setattr(DSpaceClient, "close", lambda self: closed.append(True))
-    monkeypatch.setattr(httpx.Client, "send", lambda self, request, **kwargs: _response(request, status, headers, body))
+    for client, method in (httpx.Client, "close"), (httpx.AsyncClient, "aclose"):
+        monkeypatch.setattr(client, method, _noting(getattr(client, method), closed))
+    server.only_answer = (status, headers, body)
     with pytest.raises(DSpaceApiError if status == 500 else DSpaceAddressError, match=message):
-        DSpaceClient("https://example.org/")
-    assert closed == [True]
+        DSpaceClient(server.url)
+    assert len(closed) == 1
 
 
-def _response(request, status, headers, body):
-    return httpx.Response(status, headers=headers, content=body, request=request)
+def _noting(close, closed):
+    def closing(self):
+        closed.append(self)
+        return close(self)
+
+    return closing
 
 
 def test_server_url_without_trailing_slash(server):

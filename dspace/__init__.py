@@ -1,3 +1,4 @@
+from dspace.async_client import AsyncDSpaceClient
 from dspace.content import CollectionAction
 from dspace.content import CommunityAction
 from dspace.dspace_client import DSpaceClient

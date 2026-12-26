@@ -24,6 +24,10 @@ The [DSpace REST Contract](https://github.com/DSpace/RestContract) says what thi
 | Server | `poetry run pytest -m server` | Creating, changing and deleting on a disposable DSpace in Docker. The README says how to start it |
 | Browser | `poetry run pytest -m browser` | Logging in to that DSpace through a small OpenID provider, with a real browser |
 
+- Every test runs with both clients: `--async` puts `AsyncDSpaceClient` in the place of `DSpaceClient`. Write it for the
+  ordinary one. What only the async one has is in `tests/test_async.py`.
+- The checks of DSpace 10 compare what the tests call with the operations of the contract. When you add an operation, take
+  it out of `.github/contract-coverage.toml`. When one can't be tested, put it there, with the reason.
 - A new method needs a unit test when it does more than pass its arguments along, and always a check on a real server:
   reads in `tests/test_demo.py`, everything in `tests/test_server*.py`.
 - A bug fix starts with a test that fails because of the bug.
@@ -50,8 +54,12 @@ short sentences.
 - `dspace/_http.py`: requests, login, CSRF token, pages and errors. Everything goes through it.
 - `dspace/content.py`, `discovery.py`, `registries.py`, `access.py`, `submission.py`, `workflow.py`, `relations.py`,
   `vocabularies.py`, `administration.py`, `statistics.py`, `contact.py`, `orcid.py`,
-  `quality.py` and `interoperability.py`: one mixin for each area of the contract. `DSpaceClient` joins them. A new area
-  gets a new module.
+  `quality.py` and `interoperability.py`: one mixin for each area of the contract. A new area gets a new module, in both
+  clients.
+- `dspace/_async`: the same methods with `await`. `scripts/make_async.py` makes them from the modules above, so never change
+  them by hand. Run it after each change, and add what it made to the commit. It stops at code that it can't turn into
+  async, such as a generator expression that asks the server for something: use a list or a `for` instead.
+- `dspace/dspace_client.py` and `dspace/async_client.py`: the two clients. They join the mixins and say how to connect.
 - `dspace/_browser.py`: the login in a browser window. It is the only place that uses Playwright, which is optional.
 - `dspace/dspace_objects.py`: the pydantic models. A property that some server leaves out or sends as null is optional.
 
@@ -66,7 +74,9 @@ Conventions:
 ```
 poetry run ruff format .
 poetry run ruff check .
+poetry run python scripts/make_async.py
 poetry run pytest
+poetry run pytest --async
 poetry run python scripts/check_licenses.py
 ```
 - Work on a branch, and open a pull request with the milestone of its version. The maintainer reviews and merges it.

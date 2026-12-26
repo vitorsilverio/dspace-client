@@ -13,14 +13,47 @@ from dataclasses import dataclass
 from dataclasses import field
 from http.server import BaseHTTPRequestHandler
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs
 
+import httpx
 import jwt
 import pytest
 
-from dspace import DSpaceClient
+import dspace
 
 KEY = "k" * 32
+
+
+def pytest_addoption(parser):
+    parser.addoption("--async", action="store_true", help="run the tests with AsyncDSpaceClient")
+    parser.addoption("--requests", metavar="FILE", help="write what is asked of the server to a file")
+
+
+def pytest_configure(config):
+    # Before the tests are read, so that they all find this client in place of the other one
+    if config.getoption("--async"):
+        from blocking import BlockingClient
+
+        dspace.DSpaceClient = BlockingClient
+    if path := config.getoption("--requests"):
+        write_requests(Path(path).open("w", buffering=1))
+
+
+def write_requests(file):
+    """Write the method and address of every request, for scripts/check_coverage.py."""
+
+    def noting(send):
+        def sending(self, request, **kwargs):
+            print(request.method, request.url.raw_path.decode().removeprefix("/server"), file=file)
+            return send(self, request, **kwargs)
+
+        return sending
+
+    httpx.Client.send = noting(httpx.Client.send)
+    httpx.AsyncClient.send = noting(httpx.AsyncClient.send)
+
+
 DSO = {
     "id": "0b5f4b5e-0000-4000-8000-000000000001",
     "uuid": "0b5f4b5e-0000-4000-8000-000000000001",
@@ -91,6 +124,8 @@ class FakeDSpace:
     login_methods: str = 'password realm="DSpace REST API"'
     # Answers that a test adds, by method and path. None is an answer without content
     replies: dict = field(default_factory=dict)
+    # The status, headers and body of every answer, for something that is not a DSpace
+    only_answer: tuple | None = None
     requests: list = field(default_factory=list)
 
     def new_token(self) -> str:
@@ -159,6 +194,9 @@ def _handler(fake: FakeDSpace):
             modifying = self.command != "GET"
 
             self.csrf_headers = {}
+            if fake.only_answer:
+                status, headers, content = fake.only_answer
+                return self._send(status, content, headers, content_type="text/html")
             asked = path == "/server/api/security/csrf" or modifying
             if path.startswith("/server/") and (fake.rotate_csrf or not cookie and (asked or not fake.lazy_csrf)):
                 fake.rotate_csrf = False
@@ -239,7 +277,7 @@ def server():
 
 @pytest.fixture
 def client(server):
-    return DSpaceClient(server.url)
+    return dspace.DSpaceClient(server.url)
 
 
 @pytest.fixture

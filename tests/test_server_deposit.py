@@ -195,6 +195,8 @@ def test_review(client, reviewed_collection):
     assert client.get_claimed_task(claimed).id == claimed.id
     assert client.get_task_owner(claimed).uuid == me.uuid
     assert client.get_task_workflow_item(claimed).id == in_review.id
+    assert client.get_task_step(claimed).id == "editstep"
+    assert client.get_submission_collection(in_review).uuid == reviewed_collection.uuid
     assert {"submit_approve", "submit_reject"} <= set(client.get_task_action(claimed).options)
     client.return_task(claimed)
     assert client.find_claimed_task(item) is None

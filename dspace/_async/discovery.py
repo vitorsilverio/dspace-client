@@ -1,0 +1,161 @@
+# Made from dspace/discovery.py by scripts/make_async.py. Change that file instead of this one
+
+from dspace._async._http import AsyncDSpaceHttp
+from dspace._http import Ref
+from dspace._http import ref_id
+from dspace.discovery import BROWSES
+from dspace.discovery import FACETS
+from dspace.discovery import SEARCH
+from dspace.discovery import _search_params
+from dspace.dspace_objects import BrowseIndex
+from dspace.dspace_objects import DSpaceObject
+from dspace.dspace_objects import DSpaceResponsePage
+from dspace.dspace_objects import Facet
+from dspace.dspace_objects import SearchConfiguration
+from dspace.dspace_objects import SearchFilter
+from dspace.dspace_objects import SearchResults
+from dspace.dspace_objects import parse_object
+
+
+class AsyncDiscoveryMixin(AsyncDSpaceHttp):
+    # Browse
+
+    """Browse, search and identifiers."""
+
+    async def get_browse_indexes(self, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        """The ways to browse this repository, such as title, author and dateissued."""
+        return await self._get_page(BROWSES, page, size)
+
+    async def get_browse_index(self, index: Ref) -> BrowseIndex:
+        """Get an index by its name, such as "title"."""
+        return await self._get(BrowseIndex, f"{BROWSES}/{ref_id(index)}")
+
+    async def find_browse_index(self, *fields: str) -> BrowseIndex | None:
+        """The index that covers a metadata field, such as dc.contributor.author."""
+        return await self._get_optional(BrowseIndex, f"{BROWSES}/search/byFields", fields=list(fields))
+
+    async def get_browse_entries(
+        self,
+        index: Ref,
+        page: int = 0,
+        size: int = 20,
+        sort: str | None = None,
+        scope: Ref | None = None,
+        starts_with: str | None = None,
+    ) -> DSpaceResponsePage:
+        """The values of an index with entries, such as the authors, with how many items each one has.
+
+        starts_with only gives the first page. To see the next ones, use ``iterate``.
+        """
+        return await self._get_page(
+            f"{BROWSES}/{ref_id(index)}/entries",
+            page,
+            size,
+            sort,
+            scope=None if scope is None else ref_id(scope),
+            startsWith=starts_with,
+        )
+
+    async def get_browse_items(
+        self,
+        index: Ref,
+        value: str | None = None,
+        authority: str | None = None,
+        page: int = 0,
+        size: int = 20,
+        sort: str | None = None,
+        scope: Ref | None = None,
+        starts_with: str | None = None,
+    ) -> DSpaceResponsePage:
+        """The items of an index. In one with entries, value or authority says of which entry.
+
+        starts_with only gives the first page. To see the next ones, use ``iterate``.
+        """
+        return await self._get_page(
+            f"{BROWSES}/{ref_id(index)}/items",
+            page,
+            size,
+            sort,
+            scope=None if scope is None else ref_id(scope),
+            startsWith=starts_with,
+            filterValue=value,
+            filterAuthority=authority,
+        )
+
+    # Search
+
+    async def get_search_configuration(
+        self, scope: Ref | None = None, configuration: str | None = None
+    ) -> SearchConfiguration:
+        """The filters and sort options that the server accepts."""
+        scope_id = None if scope is None else ref_id(scope)
+        return await self._get(SearchConfiguration, SEARCH, scope=scope_id, configuration=configuration)
+
+    async def search(
+        self,
+        query: str | None = None,
+        dso_type: str | list[str] | None = None,
+        scope: Ref | None = None,
+        filters: list[SearchFilter] | None = None,
+        configuration: str | None = None,
+        page: int = 0,
+        size: int = 20,
+        sort: str | None = None,
+    ) -> SearchResults:
+        """Search the repository. query can use the Solr syntax.
+
+        The configuration "workspace" finds the submissions of the user, and "workflow" finds the reviews they can do.
+
+        dso_type is "item", "collection" or "community", scope limits the search to a community or collection, and
+        sort is a name and a direction, such as "dc.date.issued,desc".
+        """
+        params = _search_params(query, dso_type, scope, configuration, filters)
+        return await self._get(SearchResults, f"{SEARCH}/objects", page=page, size=size, sort=sort, **params)
+
+    async def search_facets(
+        self,
+        query: str | None = None,
+        dso_type: str | list[str] | None = None,
+        scope: Ref | None = None,
+        filters: list[SearchFilter] | None = None,
+        configuration: str | None = None,
+        page: int = 0,
+        size: int = 20,
+    ) -> list[Facet]:
+        """The facets of a search, each with its most common values."""
+        params = _search_params(query, dso_type, scope, configuration, filters)
+        answer = await self._get(dict, f"{SEARCH}/facets", page=page, size=size, **params)
+        return [Facet(**facet) for facet in answer["_embedded"]["facets"]]
+
+    async def get_facets(self, scope: Ref | None = None, configuration: str | None = None) -> list[Facet]:
+        """The facets that exist, without values."""
+        scope_id = None if scope is None else ref_id(scope)
+        answer = await self._get(dict, FACETS, scope=scope_id, configuration=configuration)
+        return [Facet(**facet) for facet in answer["_embedded"]["facets"]]
+
+    async def get_facet_values(
+        self,
+        facet: str,
+        prefix: str | None = None,
+        query: str | None = None,
+        dso_type: str | list[str] | None = None,
+        scope: Ref | None = None,
+        filters: list[SearchFilter] | None = None,
+        configuration: str | None = None,
+        page: int = 0,
+        size: int = 20,
+        sort: str | None = None,
+    ) -> Facet:
+        """The values of a facet, optionally only the ones that start with a prefix or match a search."""
+        params = _search_params(query, dso_type, scope, configuration, filters)
+        return await self._get(
+            Facet, f"{FACETS}/{ref_id(facet)}", prefix=prefix, page=page, size=size, sort=sort, **params
+        )
+
+    # Identifiers
+
+    async def find_by_identifier(self, identifier: str) -> DSpaceObject:
+        """Find any object by its handle or DOI."""
+        # The server answers with a redirect to the object
+        response = await self._request("GET", "api/pid/find", params={"id": identifier})
+        return parse_object((await self._request("GET", response.headers["Location"])).json())
