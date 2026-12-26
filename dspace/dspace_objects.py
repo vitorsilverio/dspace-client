@@ -4,6 +4,7 @@ from enum import StrEnum
 from typing import Any
 from typing import Literal
 
+from pydantic import AliasChoices
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
@@ -58,7 +59,9 @@ class MetadataPatch(BaseModel):
 
     op: PatchOperation
     path: str
-    value: list[Metadata] | Metadata | bool | str | dict[str, Any] | list[dict[str, Any]] | None = None
+    value: list[Metadata] | Metadata | bool | float | str | dict[str, Any] | list[dict[str, Any]] | list[int] | None = (
+        None
+    )
     from_field: str | None = Field(alias="from", default=None)
 
 
@@ -214,13 +217,41 @@ class Registration(BaseModel):
     registrationMetadata: dict[str, list[Metadata]] | None = None
 
 
+class OrcidMode(StrEnum):
+    """Who sends the changes to ORCID: the server by itself from time to time, or the user one by one."""
+
+    BATCH = "BATCH"
+    MANUAL = "MANUAL"
+
+
+class OrcidProfileData(StrEnum):
+    """What ORCID can get from a profile."""
+
+    # Other names, country and keywords
+    BIOGRAPHICAL = "BIOGRAPHICAL"
+    # Identifiers in other systems and addresses of other sites
+    IDENTIFIERS = "IDENTIFIERS"
+
+
+class OrcidSynchronization(BaseModel):
+    """What a user chose to send to ORCID."""
+
+    mode: OrcidMode | None = None
+    # ALL or DISABLED
+    publicationsPreference: str | None = None
+    fundingsPreference: str | None = None
+    profilePreferences: list[OrcidProfileData] | None = None
+
+
 class ResearcherProfile(BaseModel):
     """The link between a user and the item that describes them. Its id is the uuid of the user."""
 
     id: str
     # Whether everyone can see it
     visible: bool
+    # These two only exist after connecting the profile with ORCID
     orcid: str | None = None
+    orcidSynchronization: OrcidSynchronization | None = None
     links: dict[str, Link] | None = Field(alias="_links", default=None)
 
 
@@ -1064,6 +1095,278 @@ class CopyRequest(BaseModel):
     accessExpired: bool = False
 
 
+class OrcidQueueEntry(BaseModel):
+    """Something that is waiting to go to ORCID."""
+
+    id: int
+    # The item of the profile, and the item that changed. It is the same one for a change in the profile
+    profileItemId: str | None = None
+    entityId: str | None = None
+    description: str | None = None
+    # Publication, Project, or a part of the profile, such as KEYWORDS
+    recordType: str | None = None
+    # INSERT, UPDATE or DELETE
+    operation: str | None = None
+
+
+class OrcidHistoryEntry(BaseModel):
+    """What came out of sending something to ORCID."""
+
+    id: int
+    profileItemId: str | None = None
+    entityId: str | None = None
+    # The HTTP status that ORCID answered with
+    status: int | None = None
+    # The number of the record at ORCID
+    putCode: str | None = None
+    timestamp: datetime | None = None
+    responseMessage: str | None = None
+
+    @property
+    def successful(self) -> bool:
+        """Whether ORCID accepted it. When it didn't, ``responseMessage`` says why, and it stays in the queue."""
+        return self.status is not None and 200 <= self.status < 300
+
+
+class QualitySource(BaseModel):
+    """Who sends quality assurance events, such as openaire, coar-notify or DSpaceUsers."""
+
+    # With the uuid of the item after a colon, in the answers about one item
+    id: str
+    lastEvent: datetime | None = None
+    totalEvents: int = 0
+
+
+class QualityTopic(BaseModel):
+    """A kind of quality assurance event of a source, such as that the abstract is missing."""
+
+    # The source, the name with ! in place of /, and the uuid of the item in the answers about one item
+    id: str
+    name: str
+    lastEvent: datetime | None = None
+    totalEvents: int = 0
+
+
+class QualityEventStatus(StrEnum):
+    """What was decided about a quality assurance event."""
+
+    PENDING = "PENDING"
+    # Changes the item as the event says
+    ACCEPTED = "ACCEPTED"
+    REJECTED = "REJECTED"
+    # Neither right nor wrong, but not wanted
+    DISCARDED = "DISCARDED"
+
+
+class QualityEvent(BaseModel):
+    """Something that could be better in an item, according to a quality assurance source."""
+
+    id: str
+    source: str | None = None
+    # How the source calls the item
+    originalId: str | None = None
+    title: str | None = None
+    topic: str
+    # From 0 to 1, how sure the source is
+    trust: float | None = None
+    eventDate: datetime | None = None
+    status: QualityEventStatus
+    # What is missing or wrong. It depends on the source and on the topic
+    message: dict[str, Any] = {}
+    links: dict[str, Link] | None = Field(alias="_links", default=None)
+
+    @field_validator("message", mode="before")
+    @classmethod
+    def _only_what_it_has(cls, value: Any) -> Any:
+        # The server sends every name that a message can have
+        return {name: content for name, content in (value or {}).items() if content is not None}
+
+
+class CorrectionType(BaseModel):
+    """Something that a user can ask the managers to do with an item, such as request-withdrawn."""
+
+    id: str
+    topic: str | None = None
+
+
+class SuggestionSource(BaseModel):
+    """A service that finds publications of the people in the repository, such as openaire."""
+
+    id: str
+    # How many people have suggestions from it
+    total: int = 0
+
+
+class SuggestionTarget(BaseModel):
+    """A person that a source has suggestions for."""
+
+    # The source and the uuid of the item of the person
+    id: str
+    display: str | None = None
+    source: str
+    # How many suggestions there are
+    total: int = 0
+
+
+class SuggestionEvidence(BaseModel):
+    """One of the reasons to believe that a publication belongs to a person."""
+
+    score: float | None = None
+    notes: str | None = None
+
+
+class Suggestion(BaseModel):
+    """A publication, found in another service, that may belong to a person in the repository."""
+
+    id: str
+    display: str | None = None
+    source: str
+    # From 0 to 100, how likely it is
+    score: float | None = None
+    evidences: dict[str, SuggestionEvidence] = {}
+    metadata: dict[str, list[Metadata]] = {}
+    # Where the publication is in the external sources of the server
+    externalSourceUri: str | None = None
+
+
+class NotifyPattern(BaseModel):
+    """A request that a COAR Notify service accepts, such as request-review or request-endorsement."""
+
+    pattern: str
+    # The name of a filter in the settings of the server. Only the items that pass it can go in a request. Empty is for
+    # any item, and the server fails with null in its place
+    constraint: str = ""
+    # Whether every new item that passes the filter goes, without anybody asking
+    automatic: bool = False
+
+    @field_validator("constraint", mode="before")
+    @classmethod
+    def _none_is_empty(cls, value: Any) -> Any:
+        return value or ""
+
+
+class NotifyService(BaseModel):
+    """Another system that exchanges COAR Notify messages with the repository, such as one for peer reviews."""
+
+    id: int
+    name: str
+    description: str | None = None
+    # A page about the service
+    url: str | None = None
+    # Where the service receives the messages
+    ldnUrl: str | None = None
+    enabled: bool = False
+    # From 0 to 1, how much the managers trust it
+    score: float | None = None
+    # The addresses that its messages can come from
+    lowerIp: str | None = None
+    upperIp: str | None = None
+    notifyServiceInboundPatterns: list[NotifyPattern] = []
+    # DSpace 9 or later
+    usesActorEmailId: bool | None = None
+
+    @field_validator("notifyServiceInboundPatterns", mode="before")
+    @classmethod
+    def _none_is_empty(cls, value: Any) -> Any:
+        return value or []
+
+
+class NotifyMessage(BaseModel):
+    """A COAR Notify message that the repository sent or received."""
+
+    id: str
+    notificationId: str | None = None
+    # Incoming or Outgoing
+    notificationType: str | None = None
+    queueStatus: int | None = None
+    # Such as QUEUE_STATUS_PROCESSED, QUEUE_STATUS_FAILED and QUEUE_STATUS_UNTRUSTED
+    queueStatusLabel: str | None = None
+    queueAttempts: int | None = None
+    queueLastStartTime: datetime | None = None
+    queueTimeout: datetime | None = None
+    # The uuids of the items that it is about
+    context: str | None = None
+    object: str | None = None
+    # The ids of the services that it came from and goes to. The one that is the repository itself is None
+    origin: int | None = None
+    target: int | None = None
+    inReplyTo: str | None = None
+    activityStreamType: str | None = None
+    coarNotifyType: str | None = None
+    # The message itself, as JSON
+    message: str | None = None
+
+
+class NotifyRequest(BaseModel):
+    """What came of asking a service for something about an item, such as a review."""
+
+    serviceName: str | None = None
+    serviceUrl: str | None = None
+    offerType: str | None = None
+    # REQUESTED, ACCEPTED or REJECTED
+    status: str | None = None
+
+
+class SubmissionNotifyPattern(BaseModel):
+    """A request that people can make in a submission."""
+
+    pattern: str
+    # Whether it can go to more than one service
+    multipleRequest: bool = False
+
+
+class SubmissionNotifyOptions(BaseModel):
+    """The requests to COAR Notify services that people can make in a submission."""
+
+    id: str
+    patterns: list[SubmissionNotifyPattern] = []
+
+
+class HarvestType(StrEnum):
+    """What a collection copies from another repository."""
+
+    NONE = "NONE"
+    METADATA_ONLY = "METADATA_ONLY"
+    # With links to the files, which stay in the other repository
+    METADATA_AND_REF = "METADATA_AND_REF"
+    METADATA_AND_BITSTREAMS = "METADATA_AND_BITSTREAMS"
+
+
+class HarvestSettings(BaseModel):
+    """Where a collection copies its items from, and how the last time went."""
+
+    harvest_type: HarvestType = HarvestType.NONE
+    # The address of the OAI-PMH server of the other repository
+    oai_source: str | None = None
+    # A set of that server, or "all"
+    oai_set_id: str | None = None
+    metadata_config_id: str | None = None
+    # READY, BUSY, QUEUED, OAI_ERROR or UNKNOWN_ERROR
+    harvest_status: str | None = None
+    harvest_message: str | None = None
+    harvest_start_time: datetime | None = None
+    last_harvested: datetime | None = None
+
+
+class HarvestFormat(BaseModel):
+    """A metadata format that the server understands when it copies items from another repository."""
+
+    id: str
+    label: str | None = None
+    # The contract says nameSpace, and the server says namespace
+    namespace: str | None = Field(default=None, validation_alias=AliasChoices("namespace", "nameSpace"))
+
+
+class TypedLink(BaseModel):
+    """A link of Signposting, which tells machines what the other page is to this one."""
+
+    href: str
+    # Such as author, cite-as, item, describedby and license
+    rel: str | None = None
+    type: str | None = None
+    profile: str | None = None
+
+
 class CaptchaChallenge(BaseModel):
     """A sum that takes a moment to solve, which keeps spammers away. ``solve_captcha`` does it."""
 
@@ -1123,6 +1426,17 @@ class DSpaceObjectList(BaseModel):
     bulkaccessconditionoptions: list[BulkAccessOptions] | None = None
     usagereports: list[UsageReport] | None = None
     subscriptions: list[Subscription] | None = None
+    orcidqueues: list[OrcidQueueEntry] | None = None
+    qualityassurancesources: list[QualitySource] | None = None
+    qualityassurancetopics: list[QualityTopic] | None = None
+    qualityassuranceevents: list[QualityEvent] | None = None
+    correctiontypes: list[CorrectionType] | None = None
+    suggestionsources: list[SuggestionSource] | None = None
+    suggestiontargets: list[SuggestionTarget] | None = None
+    suggestions: list[Suggestion] | None = None
+    ldnservices: list[NotifyService] | None = None
+    ldnmessages: list[NotifyMessage] | None = None
+    submissioncoarnotifyconfigs: list[SubmissionNotifyOptions] | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -1146,6 +1460,8 @@ class DSpaceObjectList(BaseModel):
                 "children": "vocabularyentries",
                 "externalSourceEntries": "externalsourceentries",
                 "files": "bitstreams",
+                "orcidQueues": "orcidqueues",
+                "messages": "ldnmessages",
             }
             data = {names.get(key, key): value for key, value in data.items()}
             # The entries of a browse and of a vocabulary come under the same name
@@ -1261,10 +1577,21 @@ class Facet(BaseModel):
         return _lift(data, values=("_embedded", "values"))
 
 
+# What a search can find besides those, such as with the configurations workspace, workflow and supervision
+SEARCH_TYPES: dict[str, type[BaseModel]] = {
+    **OBJECT_TYPES,
+    "claimedtask": ClaimedTask,
+    "message": NotifyMessage,
+    "pooltask": PoolTask,
+    "workflowitem": WorkflowItem,
+    "workspaceitem": WorkspaceItem,
+}
+
+
 class SearchHit(BaseModel):
     """One result of a search."""
 
-    object: DSpaceObject
+    object: DSpaceObject | WorkspaceItem | WorkflowItem | PoolTask | ClaimedTask | NotifyMessage
     # The parts of the metadata that matched, by field, with the matches between <em> and </em>
     hitHighlights: dict[str, list[str]] = {}
 
@@ -1273,7 +1600,8 @@ class SearchHit(BaseModel):
     def _unwrap_object(cls, data: Any) -> Any:
         data = _lift(data, object=("_embedded", "indexableObject"))
         if isinstance(data.get("object"), dict):
-            data["object"] = parse_object(data["object"])
+            found = data["object"]
+            data["object"] = SEARCH_TYPES.get(found.get("type", ""), DSpaceObject)(**found)
         data["hitHighlights"] = data.get("hitHighlights") or {}
         return data
 
@@ -1294,8 +1622,10 @@ class SearchResults(BaseModel):
         data = _lift(data, facets=("_embedded", "facets"), searchResults=("_embedded", "searchResult"))
         results = data.pop("searchResults", None) or (data.get("_embedded") or {}).get("searchResults")
         if results:
+            hits = (results.get("_embedded") or {}).get("objects") or []
             data |= {
-                "hits": (results.get("_embedded") or {}).get("objects") or [],
+                # The search index can still have something that was deleted, and then the server sends no object
+                "hits": [hit for hit in hits if (hit.get("_embedded") or {}).get("indexableObject")],
                 "page": results["page"],
                 "_links": results["_links"],
             }

@@ -97,6 +97,23 @@ def test_submission_without_review(client, collection):
     assert archived.name == "On light"
 
 
+def test_searching_submissions_and_reviews(client, collection, reviewed_collection):
+    submission = client.fill_submission(client.create_submission(collection), {"dc.title": "Draft"})
+    in_review = client.submit(complete(client, reviewed_collection))
+
+    def find(obj, configuration):
+        hits = client.iterate(client.search(configuration=configuration, size=100))
+        return next((hit.object for hit in hits if type(hit.object) is type(obj) and hit.object.id == obj.id), None)
+
+    # Its title takes a moment to be in the search index, and the submission itself comes from the database
+    found = wait_for(lambda: find(submission, "workspace"))
+    assert found.metadata["dc.title"][0].value == "Draft"
+    task = client.find_pool_task(client.get_submission_item(in_review))
+    found = wait_for(lambda: find(task, "workflow"))
+    assert client.get_task_workflow_item(found).id == in_review.id
+    client.delete_submission(submission)
+
+
 def test_filling_in(client, collection):
     submission = client.create_submission(collection)
     submission = client.fill_submission(submission, {"dc.title": "One", "dc.subject": ["a", "b"]})

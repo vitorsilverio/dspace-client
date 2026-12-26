@@ -52,8 +52,9 @@ def test_login_and_read_as_administrator():
 
 def test_search_and_browse(demo):
     results = demo.search(dso_type="item", size=5)
-    print(results.page)
-    item = results.hits[0].object
+    print(results.page, [hit.object.handle for hit in results.hits])
+    # Anyone can change the demo, so the first item may not have a handle
+    item = next(hit.object for hit in results.hits if hit.object.handle)
     assert demo.get_item(item.uuid).handle == item.handle
     assert demo.find_by_identifier(item.handle).uuid == item.uuid
     assert demo.get_item_owning_collection(item).name
@@ -97,9 +98,17 @@ def test_submission_settings():
         assert client.get_processes(size=2).page.totalElements >= 0
         assert client.get_subscriptions(size=2).page.totalElements >= 0
         assert client.get_health().components
+        assert client.get_correction_types().objects
+        assert client.get_harvest_formats()
+        assert client.get_collection_harvest(collection).harvest_type
 
 
 def test_usage_and_alerts(demo):
     assert demo.get_usage_reports(demo.get_sites().objects[0]).objects
     assert demo.get_active_alerts().page.totalElements >= 0
     assert demo.get_health().status
+
+
+def test_signposting(demo):
+    item = demo.search(dso_type="item", size=1).objects[0].object
+    assert "cite-as" in [link.rel for link in demo.get_typed_links(item)]

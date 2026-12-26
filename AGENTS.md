@@ -49,7 +49,9 @@ short sentences.
 ## Code
 - `dspace/_http.py`: requests, login, CSRF token, pages and errors. Everything goes through it.
 - `dspace/content.py`, `discovery.py`, `registries.py`, `access.py`, `submission.py`, `workflow.py`, `relations.py`,
-  `vocabularies.py`, `administration.py`, `statistics.py` and `contact.py`: one mixin for each area of the contract. `DSpaceClient` joins them. A new area gets a new module.
+  `vocabularies.py`, `administration.py`, `statistics.py`, `contact.py`, `orcid.py`,
+  `quality.py` and `interoperability.py`: one mixin for each area of the contract. `DSpaceClient` joins them. A new area
+  gets a new module.
 - `dspace/_browser.py`: the login in a browser window. It is the only place that uses Playwright, which is optional.
 - `dspace/dspace_objects.py`: the pydantic models. A property that some server leaves out or sends as null is optional.
 

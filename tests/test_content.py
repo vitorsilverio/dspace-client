@@ -14,7 +14,9 @@ from dspace import DSpaceItem
 from dspace import DSpaceObject
 from dspace import Link
 from dspace import Metadata
+from dspace import PoolTask
 from dspace import SearchFilter
+from dspace import WorkspaceItem
 
 API = "/server/api"
 ITEM = {**DSO, "inArchive": True, "discoverable": True, "withdrawn": False, "type": "item"}
@@ -199,6 +201,25 @@ def test_search(server, logged_in, name):
     assert isinstance(results.hits[0].object, DSpaceItem)
     assert results.hits[0].hitHighlights == {"dc.title": ["<em>Test</em>"]}
     assert results.page.totalElements == 2
+
+
+def test_search_finds_more_than_content(server, logged_in):
+    submission = {"id": 1, "type": "workspaceitem", "sections": {"page": {"dc.title": [{"value": "Draft"}]}}}
+    found = [submission, {"id": 2, "type": "pooltask", "action": "reviewaction"}, {"id": 3, "type": "new kind"}]
+    hits = [{"_embedded": {"indexableObject": obj}} for obj in found]
+    server.replies["GET", f"{API}/discover/search/objects"] = {"_embedded": {"searchResult": page("objects", *hits)}}
+    draft, task, other = [hit.object for hit in logged_in.search(configuration="workspace").hits]
+    assert (type(draft), draft.metadata["dc.title"][0].value) == (WorkspaceItem, "Draft")
+    assert (type(task), task.action) == (PoolTask, "reviewaction")
+    assert (type(other), other.id) == (DSpaceObject, 3)
+
+
+def test_search_skips_what_was_deleted(server, logged_in):
+    # The search index can be late
+    deleted = {"hitHighlights": None, "_embedded": {"indexableObject": None}}
+    hits = page("objects", deleted, {"_embedded": {"indexableObject": ITEM}}, {"hitHighlights": None})
+    server.replies["GET", f"{API}/discover/search/objects"] = {"_embedded": {"searchResult": hits}}
+    assert [hit.object.id for hit in logged_in.iterate(logged_in.search())] == [ITEM["id"]]
 
 
 def test_find_by_identifier(server, logged_in):

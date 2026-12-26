@@ -21,11 +21,11 @@ services:
 
   idp:
     image: python:3.13-alpine
-    command: ["python", "-u", "/fake_idp.py"]
+    command: ["python", "-u", "/fake_services.py"]
     environment:
       DSPACE_PORT: ${DSPACE_PORT:-8080}
     ports: ["127.0.0.1:${IDP_PORT:-9000}:9000"]
-    volumes: ["./fake_idp.py:/fake_idp.py:ro"]
+    volumes: ["./fake_services.py:/fake_services.py:ro"]
 
   mail:
     image: python:3.13-alpine
@@ -35,6 +35,8 @@ services:
 
   db:
     image: postgres:15
+    # The queries for the COAR Notify messages join so many tables that compiling them takes over ten seconds
+    command: ["postgres", "-c", "jit=off"]
     environment:
       POSTGRES_DB: dspace
       POSTGRES_USER: dspace

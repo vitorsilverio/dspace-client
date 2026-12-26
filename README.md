@@ -43,7 +43,7 @@ The client follows the [DSpace REST Contract](https://github.com/DSpace/RestCont
 | Users, groups, permissions and researcher profiles, and login through a browser window | 0.6.0 |
 | Submission, workflow, versions, relationships, vocabularies and external sources | 0.6.0 |
 | Scripts and processes, statistics, reports, alerts, audit, subscriptions, requests for copies and feedback | 0.7.0 |
-| ORCID, suggestions, quality assurance, COAR Notify and OAI harvesting | 0.8.0 |
+| ORCID, quality assurance, corrections, suggestions, COAR Notify, OAI harvesting, DOI and Signposting | 0.8.0 |
 | Async client | 0.9.0 |
 | The whole contract, with a stable API | 1.0.0 |
 

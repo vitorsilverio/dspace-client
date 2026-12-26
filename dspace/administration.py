@@ -140,6 +140,13 @@ class AdministrationMixin(DSpaceHttp):
         """Run a curation task, such as checklinks, on an item, a collection, a community or everything."""
         return self.run_script("curate", {"-t": task, "-i": "all" if target is None else self._handle(target)})
 
+    def run_harvest(self, collection: Ref, start_over: bool = False) -> Process:
+        """Copy what is new in another repository to a collection now. See ``set_collection_harvest``.
+
+        start_over deletes every item of the collection first.
+        """
+        return self.run_script("harvest", {"-o" if start_over else "-r": True, "-c": ref_id(collection)})
+
     def _handle(self, target: Ref) -> str:
         # The curation tasks don't take uuids
         handle = target if isinstance(target, str) and "/" in target else getattr(target, "handle", None)

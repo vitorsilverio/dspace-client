@@ -56,6 +56,9 @@ nav:
       - Scripts, alerts and the server: reference/administration.md
       - Statistics and reports: reference/statistics.md
       - Subscriptions, requests and feedback: reference/contact.md
+      - ORCID: reference/orcid.md
+      - Quality assurance and suggestions: reference/quality.md
+      - COAR Notify, harvesting and DOI: reference/interoperability.md
       - Objects: reference/objects.md
       - Errors: reference/errors.md
 
