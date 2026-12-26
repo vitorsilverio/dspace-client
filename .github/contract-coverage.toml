@@ -2,26 +2,6 @@
 # this with the tests of DSpace 10, so an operation has to leave the list when there is a test for it.
 
 [[left-out]]
-reason = "Not covered yet"
-operations = [
-    "GET /api/config/bulkaccessconditionoptions",
-    "GET /api/config/submissioncoarnotifyconfigs",
-    "GET /api/config/submissiondefinitions/{}/collections",
-    "GET /api/config/submissiondefinitions/{}/sections",
-    "GET /api/core/entitytypes/{}/relationshiptypes",
-    "GET /api/core/items/{}/templateItemOf",
-    "GET /api/eperson/profiles/{}/eperson",
-    "GET /api/pid/identifiers/search/findByItem",
-    "GET /api/submission/workspaceitems/{}/submissionDefinition",
-    "GET /api/tools/itemrequests/{}/bitstream",
-    "GET /api/tools/itemrequests/{}/item",
-    "GET /api/versioning/versionhistories/{}",
-    "GET /api/workflow/pooltasks/{}/action",
-    "GET /api/workflow/workflowitems/{}/submissionDefinition",
-    "GET /signposting/linksets/{}",
-]
-
-[[left-out]]
 reason = "Only the offline tests call it, because it needs another service or an older server"
 operations = [
     "GET /api/integration/externalsources/{}/entries",
@@ -58,4 +38,11 @@ operations = [
     "GET /api/integration/metadata-suggestions/{}/entryValues/{}",
     "GET /api/integration/qualityassuranceevents/search/findByCurrentUser",
     "GET /api/submission/duplicates",
+    "GET /api/tools/itemrequests/{}/bitstream",
+    "GET /api/tools/itemrequests/{}/item",
+    "GET /api/workflow/pooltasks/{}/action",
 ]
+
+[[left-out]]
+reason = "Servers always answer that there are none, even for a definition that has collections"
+operations = ["GET /api/config/submissiondefinitions/{}/collections"]

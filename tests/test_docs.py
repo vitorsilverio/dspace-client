@@ -49,6 +49,15 @@ def test_the_site_has_every_method():
         assert f"::: {part.__module__}.{part.__name__}\n" in reference
 
 
+def test_the_guide_lists_what_is_outside_the_contract():
+    guide = (ROOT / "docs/guide.md").read_text(encoding="utf-8")
+    listed = set(re.findall(r"^\| `client\.(\w+)`", guide, re.MULTILINE))
+    outside = {
+        name for name in dir(DSpaceClient) if "not in the REST Contract" in (getattr(DSpaceClient, name).__doc__ or "")
+    }
+    assert listed == outside
+
+
 @pytest.mark.server
 @pytest.mark.parametrize("page", PAGES)
 def test_examples_run(page, tmp_path, monkeypatch):

@@ -172,7 +172,7 @@ class AccessMixin(DSpaceHttp):
         self._request("PATCH", f"{EPERSONS}/{ref_id(eperson)}", json=[patch], params=params)
 
     def delete_eperson(self, eperson: Ref):
-        """Delete a user."""
+        """Delete a user. This is not in the REST Contract."""
         self._request("DELETE", f"{EPERSONS}/{ref_id(eperson)}")
 
     def get_eperson_memberships(self, eperson: Ref, page: int = 0, size: int = 20) -> DSpaceResponsePage:
@@ -522,6 +522,10 @@ class AccessMixin(DSpaceHttp):
     def get_profile_item(self, eperson: Ref) -> DSpaceItem:
         """The item that describes the user."""
         return self._get(DSpaceItem, f"{PROFILES}/{ref_id(eperson)}/item")
+
+    def get_profile_eperson(self, eperson: Ref) -> DSpaceEPerson:
+        """The user who has a profile."""
+        return self._get(DSpaceEPerson, f"{PROFILES}/{ref_id(eperson)}/eperson")
 
     def delete_profile(self, eperson: Ref):
         """Unlink a user from their profile. Depending on the server, the item is deleted too."""

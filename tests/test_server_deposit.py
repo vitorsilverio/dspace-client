@@ -186,6 +186,7 @@ def test_review(client, reviewed_collection):
     assert client.get_task_step(task).id == "editstep"
     assert client.get_task_group(task).name.endswith("editor")
     assert client.get_task_eperson(task) is None
+    assert "traditional" == client.get_definition_of_submission(in_review).id
 
     claimed = client.claim_task(task)
     assert client.find_pool_task(item) is None
@@ -303,6 +304,8 @@ def test_submission_settings(client, collection):
     definition = client.find_submission_definition(collection)
     assert definition.isDefault
     assert "upload" in [section.id for section in definition.sections]
+    sections = client.iterate(client.get_submission_definition_sections(definition, size=3))
+    assert [section.id for section in sections] == [section.id for section in definition.sections]
     assert definition.id in [d.id for d in client.iterate(client.get_submission_definitions())]
     assert client.get_submission_section("upload").sectionType == "upload"
     assert "upload" in [section.id for section in client.iterate(client.get_submission_sections())]
@@ -325,6 +328,8 @@ def test_supervision(client, collection):
     assert [o.id for o in client.get_item_supervision_orders(item).objects] == [order.id]
     assert order.id in [o.id for o in client.iterate(client.get_supervision_orders())]
     assert client.get_supervision_order(order).id == order.id
+    assert [o.id for o in client.get_submission_supervision_orders(submission).objects] == [order.id]
+    assert client.get_definition_of_submission(submission).id == client.find_submission_definition(collection).id
     assert client.get_supervision_order_item(order).uuid == item.uuid
     assert client.get_supervision_order_group(order).uuid == group.uuid
     client.delete_supervision_order(order)
@@ -368,6 +373,7 @@ def test_versions(client, collection):
     assert version.summary == "Fixed the title"
     history = client.get_version_history(version)
     assert history.draftVersion is True
+    assert client.get_version_history_by_id(history).id == history.id
     draft = client.get_draft_version(history)
     assert isinstance(draft, WorkspaceItem)
     assert client.get_version_item(version).uuid == client.get_submission_item(draft).uuid
@@ -390,6 +396,8 @@ def test_relationships(client, people, publications):
     assert client.get_entity_type("Person").label == "Person"
     assert client.get_entity_type_by_id(client.get_entity_type("Person")).label == "Person"
     assert "Publication" in [t.label for t in client.get_entity_types().objects]
+    kinds = client.get_relationship_types_of(client.get_entity_type("Person")).objects
+    assert "isAuthorOfPublication" in [kind.leftwardType for kind in kinds]
     assert "Publication" in [t.label for t in client.find_entity_types_to_submit().objects]
     assert client.find_entity_types_to_import().page.totalElements >= 0
 

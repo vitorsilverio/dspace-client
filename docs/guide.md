@@ -128,6 +128,9 @@ client.download_bitstream(file, "copy.pdf")
 ```
 `download_bitstream` can also tell its progress, be cancelled, and refuse to replace a file that is there already.
 
+Since DSpace 10, `client.replace_bitstream(file, "corrected.pdf")` puts a new version in the place of a file, with the same
+metadata and permissions. The server needs `replace-bitstream.enabled`.
+
 To find the files of an item:
 ```python
 for bundle in client.iterate(client.get_item_bundles(item)):
@@ -158,9 +161,14 @@ Facets count the results by author, subject and other fields:
 for facet in client.search_facets("light"):
     print(facet.name, [(value.label, value.count) for value in facet.values])
 ```
-To find an object by its handle or DOI:
+To find an object by its handle or DOI, or by its uuid when you don't know what it is:
 ```python
 print(client.find_by_identifier(item.handle).name)
+print(client.find_object(item.uuid).type)
+```
+A search can also be a feed in Atom or RSS, such as the newest items of a collection:
+```python
+print(client.get_feed(scope=collection, size=10))
 ```
 
 ## Browse
@@ -466,6 +474,23 @@ is around an item:
 for link in client.get_typed_links(item):
     print(link.rel, link.href)
 ```
+
+## Outside the contract
+These methods use parts of DSpace that are not in the [REST Contract](https://github.com/DSpace/RestContract), but that
+its own web interface needs. DSpace can change them in any version without a warning, and so can this library:
+
+| Method | What it uses | Where the web interface needs it |
+| --- | --- | --- |
+| `client.replace_bitstream` | `PUT /api/core/bitstreams/{uuid}/content`, since DSpace 10 | The page and the submission step that replace a file |
+| `client.get_feed` | `/opensearch/search` | The feed button of the lists and searches |
+| `client.get_opensearch_description` | `/opensearch/service` | The search engine that it offers to browsers |
+| `client.get_iiif_manifest` | `/iiif/{uuid}/manifest` | The image viewer |
+| `client.get_sitemap` | `/sitemaps/{name}` | The sitemap for search engines |
+| `client.find_object` | `/api/dso/find` | The addresses that only have a uuid |
+| `client.find_correction_type` | `/api/config/correctiontypes/search/findByTopic`, since DSpace 8 | Its code can ask for it, but no page does yet |
+| `client.delete_eperson` | `DELETE /api/eperson/epersons/{uuid}` | The page of the users |
+
+Everything else in the library follows the contract.
 
 ## Logging in with a browser
 With Shibboleth, OIDC, ORCID and SAML, another site asks for the password. The client opens a window for it, waits for the

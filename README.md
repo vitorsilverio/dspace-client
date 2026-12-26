@@ -48,12 +48,14 @@ The client follows the [DSpace REST Contract](https://github.com/DSpace/RestCont
 | Scripts and processes, statistics, reports, alerts, audit, subscriptions, requests for copies and feedback | 0.7.0 |
 | ORCID, quality assurance, corrections, suggestions, COAR Notify, OAI harvesting, DOI and Signposting | 0.8.0 |
 | All of the above with asyncio | 0.9.0 |
-| The whole contract, with a stable API | 1.0.0 |
+| The rest of the contract, and what the web interface of DSpace uses outside it, such as replacing files and feeds | 1.0.0 |
 
-The checks compare the tests with the contract. What no test calls on a real server yet, and why, is in
-[contract-coverage.toml](https://github.com/vitorsilverio/dspace-client/blob/main/.github/contract-coverage.toml), and the
-[milestones](https://github.com/vitorsilverio/dspace-client/milestones) show what is done. Until 1.0.0, a new version
-can change existing methods.
+The checks compare the tests with the contract of DSpace 10. What no test calls on a real server, and why, is in
+[contract-coverage.toml](https://github.com/vitorsilverio/dspace-client/blob/main/.github/contract-coverage.toml).
+
+Programs that work with 1.0.0 will work with every 1.x version. The exceptions are the few methods that are
+[outside the contract](https://vitorsilverio.github.io/dspace-client/guide/#outside-the-contract), because DSpace can
+change what they use at any time.
 
 ## Logging in
 `client.get_login_methods()` lists the login methods enabled on the server.

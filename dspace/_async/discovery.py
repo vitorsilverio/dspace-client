@@ -1,7 +1,10 @@
 # Made from dspace/discovery.py by scripts/make_async.py. Change that file instead of this one
 
+from typing import Literal
+
 from dspace._async._http import AsyncDSpaceHttp
 from dspace._http import Ref
+from dspace._http import _without_none
 from dspace._http import ref_id
 from dspace.discovery import BROWSES
 from dspace.discovery import FACETS
@@ -152,7 +155,52 @@ class AsyncDiscoveryMixin(AsyncDSpaceHttp):
             Facet, f"{FACETS}/{ref_id(facet)}", prefix=prefix, page=page, size=size, sort=sort, **params
         )
 
+    # Services for other programs
+
+    async def get_feed(
+        self,
+        query: str | None = None,
+        scope: Ref | None = None,
+        filters: list[SearchFilter] | None = None,
+        configuration: str | None = None,
+        page: int = 0,
+        size: int = 20,
+        sort: str | None = None,
+        feed_format: Literal["atom", "rss"] = "atom",
+    ) -> str:
+        """A search as a feed in Atom or RSS, for feed readers. Only has items, the newest first unless there is a sort.
+
+        The arguments are the ones of ``search``. filters need DSpace 9 or later: older servers ignore them.
+        This is not in the REST Contract.
+        """
+        params = _search_params(query, None, scope, configuration, filters)
+        field, _, direction = (sort or "").partition(",")
+        # The server counts pages when there are filters, and items when there are not
+        params |= {"start": page if filters else page * size, "rpp": size, "format": feed_format}
+        params |= {"sort": field or None, "sort_direction": (direction or "asc").upper() if field else None}
+        return (await self._request("GET", "opensearch/search", params=_without_none(params))).text
+
+    async def get_opensearch_description(self) -> str:
+        """The document in XML that tells browsers and other programs how to search the repository.
+
+        This is not in the REST Contract.
+        """
+        return (await self._request("GET", "opensearch/service")).text
+
+    async def get_sitemap(self, name: str = "sitemap_index.xml") -> str:
+        """A sitemap for search engines. The first one has the names of the others, such as sitemap0.xml.
+
+        The server writes them once a day. This is not in the REST Contract.
+        """
+        return (await self._request("GET", f"sitemaps/{ref_id(name)}")).text
+
     # Identifiers
+
+    async def find_object(self, uuid: Ref) -> DSpaceObject:
+        """Find any object by its uuid, without knowing what it is. This is not in the REST Contract."""
+        # The server answers with a redirect to the object
+        response = await self._request("GET", "api/dso/find", params={"uuid": ref_id(uuid)})
+        return parse_object((await self._request("GET", response.headers["Location"])).json())
 
     async def find_by_identifier(self, identifier: str) -> DSpaceObject:
         """Find any object by its handle or DOI."""

@@ -176,6 +176,8 @@ def test_quality_events(client, dspace_8, collection, item):
 def test_correction_requests(client, dspace_8, item):
     assert {"request-withdrawn", "request-reinstate"} <= {kind.id for kind in client.get_correction_types().objects}
     assert client.get_correction_type("request-withdrawn").topic == "REQUEST/WITHDRAWN"
+    assert client.find_correction_type("REQUEST/WITHDRAWN").id == "request-withdrawn"
+    assert client.find_correction_type("Unknown") is None
     # What can be asked depends on the item
     assert [kind.id for kind in client.get_correction_types(item).objects] == ["request-withdrawn"]
     request = client.request_correction(item, "request-withdrawn", "The file is of another article")
@@ -274,6 +276,7 @@ def test_notify_services(client, reviews, version):
 
 def test_notify_requests(client, collection, reviews):
     options = client.get_submission_notify_options()
+    assert options in client.get_all_submission_notify_options().objects
     assert "request-review" in [option.pattern for option in options.patterns]
     submission = client.create_submission(collection)
     submission = client.fill_submission(
@@ -339,6 +342,7 @@ def test_doi(client, item):
     assert client.register_doi(item).value.startswith("doi:10.5072/")
     dois = [identifier for identifier in client.get_item_identifiers(item) if identifier.identifierType == "doi"]
     assert [doi.identifierStatus for doi in dois] == ["TO_BE_REGISTERED"]
+    assert client.find_identifiers(item) == client.get_item_identifiers(item)
     with pytest.raises(DSpaceApiError, match="400"):
         client.register_doi(item)
 
@@ -347,4 +351,5 @@ def test_signposting(client, item):
     links = {link.rel: link for link in client.get_typed_links(item)}
     assert item.handle in links["cite-as"].href
     assert client.get_linkset(item)["linkset"][0]["cite-as"][0]["href"] == links["cite-as"].href
+    assert links["cite-as"].href in client.get_linkset_text(item)
     assert item.name in client.get_description(item)

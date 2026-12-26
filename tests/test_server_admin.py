@@ -118,6 +118,7 @@ def test_items_in_a_zip_file(client, collection, item, bitstream):
 
 def test_changing_access_in_bulk(client, collection, item, bitstream):
     options = client.get_bulk_access_options()
+    assert [found.id for found in client.get_all_bulk_access_options().objects] == [options.id]
     assert "embargo" in [option.name for option in options.itemAccessConditionOptions]
     until = datetime.date.today() + datetime.timedelta(days=100)
     run(

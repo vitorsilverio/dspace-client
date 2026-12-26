@@ -55,7 +55,7 @@ Then make the async version with `poetry run python scripts/make_async.py`.
 
 Take the operations out of `.github/contract-coverage.toml`, and compare it with the tests:
 ```
-poetry run pytest -m server --requests /tmp/requests
+poetry run pytest -m server --requests=/tmp/requests
 poetry run python scripts/check_coverage.py /tmp/rest-contract /tmp/requests
 ```
 

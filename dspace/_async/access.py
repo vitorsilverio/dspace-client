@@ -153,7 +153,7 @@ class AsyncAccessMixin(AsyncDSpaceHttp):
         await self._request("PATCH", f"{EPERSONS}/{ref_id(eperson)}", json=[patch], params=params)
 
     async def delete_eperson(self, eperson: Ref):
-        """Delete a user."""
+        """Delete a user. This is not in the REST Contract."""
         await self._request("DELETE", f"{EPERSONS}/{ref_id(eperson)}")
 
     async def get_eperson_memberships(self, eperson: Ref, page: int = 0, size: int = 20) -> DSpaceResponsePage:
@@ -513,6 +513,10 @@ class AsyncAccessMixin(AsyncDSpaceHttp):
     async def get_profile_item(self, eperson: Ref) -> DSpaceItem:
         """The item that describes the user."""
         return await self._get(DSpaceItem, f"{PROFILES}/{ref_id(eperson)}/item")
+
+    async def get_profile_eperson(self, eperson: Ref) -> DSpaceEPerson:
+        """The user who has a profile."""
+        return await self._get(DSpaceEPerson, f"{PROFILES}/{ref_id(eperson)}/eperson")
 
     async def delete_profile(self, eperson: Ref):
         """Unlink a user from their profile. Depending on the server, the item is deleted too."""

@@ -75,6 +75,10 @@ class RelationsMixin(DSpaceHttp):
         """What brings a version together with the other ones."""
         return self._get(VersionHistory, f"{VERSIONS}/{ref_id(version)}/versionhistory")
 
+    def get_version_history_by_id(self, history: Ref) -> VersionHistory:
+        """Get a history by its id."""
+        return self._get(VersionHistory, f"{HISTORIES}/{ref_id(history)}")
+
     def get_versions(self, history: Ref, page: int = 0, size: int = 20) -> DSpaceResponsePage:
         """The versions in a history, the newest first."""
         return self._get_page(f"{HISTORIES}/{ref_id(history)}/versions", page, size)
@@ -118,6 +122,10 @@ class RelationsMixin(DSpaceHttp):
         if entity_type is None:
             return self._get_page(RELATIONSHIP_TYPES, page, size)
         return self._get_page(f"{RELATIONSHIP_TYPES}/search/byEntityType", page, size, type=entity_type)
+
+    def get_relationship_types_of(self, entity_type: Ref, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        """How a kind of item can be related, by its id. ``get_relationship_types`` takes its name."""
+        return self._get_page(f"{ENTITY_TYPES}/{ref_id(entity_type)}/relationshiptypes", page, size)
 
     def get_relationship_type(self, relationship_type: Ref) -> RelationshipType:
         """Get a type of relationship by its id."""

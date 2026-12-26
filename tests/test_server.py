@@ -9,6 +9,7 @@ import os
 import random
 import string
 import time
+from xml.etree import ElementTree
 
 import pytest
 
@@ -136,6 +137,7 @@ def test_item_template(client, community):
     change = MetadataPatch(op=PatchOperation.ADD, path="/metadata/dc.publisher", value=[{"value": "Press"}])
     client.update_item_template(template, [change])
     assert client.get_item_template(template).metadata["dc.publisher"][0].value == "Press"
+    assert client.get_template_collection(template).uuid == collection.uuid
     client.delete_item_template(template)
     assert client.get_collection_item_template(collection) is None
 
@@ -231,6 +233,25 @@ def test_files(client, bundle, item, tmp_path):
     client.delete_bundle(other)
 
 
+def test_replacing_a_file(client, bundle):
+    if dspace_version(client) < 10:
+        pytest.skip("Needs DSpace 10")
+    first = client.upload_bitstream(bundle, b"first", name="first.txt", metadata={"dc.description": "Kept"})
+    second = client.replace_bitstream(first, b"second", name="second.txt")
+    assert (second.name, second.metadata["dc.description"][0].value) == ("second.txt", "Kept")
+    third = client.replace_bitstream(second, b"third", name="third.md", keep_name=True)
+    assert (third.name, client.get_bitstream_content(third)) == ("second.md", b"third")
+    assert uuids(client.get_bundle_bitstreams(bundle)) == [third.uuid]
+
+
+def test_images_for_viewers(client, item):
+    with pytest.raises(DSpaceApiError, match="404"):
+        client.get_iiif_manifest(item)
+    patch = MetadataPatch(op=PatchOperation.ADD, path="/metadata/dspace.iiif.enabled", value=[{"value": "true"}])
+    client.update_item_metadata(item, [patch])
+    assert client.get_iiif_manifest(item)["label"] == item.name
+
+
 def test_added_in_dspace_9(client, item, bundle):
     if dspace_version(client) < 9:
         pytest.skip("Added in DSpace 9")
@@ -303,6 +324,30 @@ def test_search(client, item, community, collection):
     assert [v.label for v in client.get_facet_values("author", prefix="roe", scope=community).values] == ["Roe, Ann"]
 
 
+def test_feeds(client, item, collection):
+    wait_for(lambda: item.name in client.get_feed(item.name))
+    ATOM = "{http://www.w3.org/2005/Atom}"
+    feed = ElementTree.fromstring(client.get_feed(scope=collection, sort="dc.title,asc", size=1))
+    assert len(feed.findall(f"{ATOM}entry")) == 1
+    title = SearchFilter(name="title", value=item.name)
+    feed = ElementTree.fromstring(client.get_feed(filters=[title], feed_format="rss"))
+    if dspace_version(client) >= 9:
+        assert [entry.findtext("title") for entry in feed.iter("item")] == [item.name]
+    assert "opensearch/search" in client.get_opensearch_description()
+
+
+def test_sitemaps(client):
+    def index():
+        # The server writes them every minute, so there is none when it has just started
+        try:
+            return client.get_sitemap()
+        except DSpaceApiError as error:
+            assert error.dspace_error.status == 404
+
+    assert "sitemap0.xml" in wait_for(index, seconds=70)
+    assert "<urlset" in client.get_sitemap("sitemap0.xml")
+
+
 def test_lists(client, item, community, collection, person, group):
     def found(obj, page):
         return obj.uuid in [other.uuid for other in client.iterate(page)]
@@ -330,6 +375,11 @@ def test_lists(client, item, community, collection, person, group):
 def test_find_by_identifier(client, item, community):
     assert isinstance(client.find_by_identifier(item.handle), DSpaceItem)
     assert isinstance(client.find_by_identifier(community.handle), DSpaceCommunity)
+
+
+def test_find_by_uuid(client, item, community):
+    assert isinstance(client.find_object(item.uuid), DSpaceItem)
+    assert client.find_object(community.uuid).name == community.name
 
 
 def test_what_the_user_may_do(client, item, community, collection):
@@ -523,6 +573,7 @@ def test_researcher_profiles(client, community, person):
     profile = client.create_profile(person)
     assert (profile.id, profile.visible) == (person.uuid, False)
     assert client.set_profile_visible(person, True).visible is True
+    assert client.get_profile_eperson(person).uuid == person.uuid
     item = client.get_profile_item(person)
     assert client.get_item_owning_collection(item).uuid == people.uuid
     client.delete_profile(person)
