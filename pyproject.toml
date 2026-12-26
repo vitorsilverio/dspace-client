@@ -11,9 +11,18 @@ keywords = ["dspace", "rest"]
 
 [tool.poetry.dependencies]
 python = "^3.11"
-httpx = ">=0.24.1,<0.27.0"
+httpx = ">=0.24.1,<1.0"
 pydantic = "^2.0.2"
 pyjwt = "^2.6.0"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "^9.0"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["scripts"]
+addopts = "-m 'not demo'"
+markers = ["demo: read-only checks against demo.dspace.org (needs network)"]
 
 [build-system]
 requires = ["poetry-core"]

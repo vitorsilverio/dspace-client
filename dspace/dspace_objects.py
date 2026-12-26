@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class DSpaceError(BaseModel):
@@ -33,6 +33,8 @@ class PatchOperation(StrEnum):
 
 
 class MetadataPatch(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     op: PatchOperation
     path: str
     value: Optional[list[Metadata] | Metadata | str] = None
@@ -46,6 +48,13 @@ class DSpaceApiObject(BaseModel):
     dspaceVersion: str
     type: str
     links: dict[str, Link] = Field(alias="_links")
+
+
+class LoginMethod(BaseModel):
+    """A way to log in that the server has enabled, such as password, ldap, shibboleth, oidc, orcid or saml."""
+    name: str
+    # Page to open in a browser, for the methods where another site authenticates the user
+    location: Optional[str] = None
 
 
 class DSpaceObject(BaseModel):
@@ -92,11 +101,11 @@ class DSpaceResourcePolicy(DSpaceObject):
 
 
 class DSpaceEPerson(DSpaceObject):
-    lastActive: datetime
-    canLogin: bool
+    lastActive: Optional[datetime] = None
+    canLogIn: bool
     email: str
     requireCertificate: bool
-    selfRegistered: bool
+    selfRegistered: Optional[bool] = None
     netid: Optional[str] = None
 
 

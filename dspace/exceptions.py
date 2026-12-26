@@ -15,5 +15,5 @@ class DSpaceAuthenticationError(Exception):
 class DSpaceApiError(Exception):
 
     def __init__(self, dspace_error: DSpaceError):
-        super().__init__()
+        super().__init__(f"{dspace_error.status} {dspace_error.error}: {dspace_error.message}")
         self.dspace_error = dspace_error

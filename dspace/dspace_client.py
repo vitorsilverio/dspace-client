@@ -1,7 +1,9 @@
 import datetime
 import logging
-import tomllib
+import re
+import time
 import urllib.parse
+from importlib.metadata import PackageNotFoundError, version
 from typing import TypeVar
 
 import jwt
@@ -10,106 +12,156 @@ from pydantic import BaseModel
 
 from dspace.exceptions import DSpaceAuthenticationError, DSpaceSessionExpiredError, DSpaceApiError
 from dspace.dspace_objects import DSpaceApiObject, DSpaceResponsePage, DSpaceError, Link, DSpaceItemTemplate, \
-    DSpaceCollection, MetadataPatch, DSpaceEPersonGroup, EndpointGroup
+    DSpaceCollection, MetadataPatch, DSpaceEPersonGroup, EndpointGroup, LoginMethod
 
-handler = logging.StreamHandler()
 log = logging.getLogger(__name__)
-formatter = logging.Formatter("%(asctime)s %(name)-12s %(levelname)-8s %(message)s")
-handler.setFormatter(formatter)
-log.addHandler(handler)
+log.addHandler(logging.NullHandler())
 
 T = TypeVar("T")
+
+
+def _user_agent() -> str:
+    try:
+        return f"dspace-client {version('dspace-client')}"
+    except PackageNotFoundError:
+        return "dspace-client (not installed)"
 
 
 class DSpaceClient:
 
     def __init__(self, server: str, refresh_token_time: int = 5):
-        self.__base_url = server
-        self.__client = Client()
-        self.__update_client_info()
-        self.api_info = self.api()
+        # urljoin drops the last path segment ("server") when there is no trailing slash
+        self.__base_url = server.rstrip("/") + "/"
+        self.__client = Client(headers={"User-Agent": _user_agent()})
         self.__error = None
         self.__refresh_token_time = refresh_token_time
+        self.api_info = self.api()
+
+    def __enter__(self) -> "DSpaceClient":
+        return self
+
+    def __exit__(self, *args):
+        self.close()
+
+    def close(self):
+        self.__client.close()
+
+    def get_login_methods(self) -> list[LoginMethod]:
+        """List the login methods enabled on the server."""
+        request = self.__client.build_request("GET", self.__url("api/authn/status"))
+        # The server only lists them to users who are not logged in
+        request.headers.pop("Authorization", None)
+        response = self.__client.send(request)
+        self.__check_response(response)
+        methods = re.findall(r'([\w-]+) realm="[^"]*"(?:,? *location="([^"]*)")?',
+                             response.headers.get("WWW-Authenticate", ""))
+        return [LoginMethod(name=name, location=location or None) for name, location in methods]
 
     def login(self, username: str, password: str):
-        response = self.__client.post(urllib.parse.urljoin(self.__base_url, "api/authn/login"), data={
+        """Log in with a user name and password, whether DSpace itself or LDAP checks them."""
+        self.__ensure_xsrf_token()
+        response = self.__client.post(self.__url("api/authn/login"), data={
             "user": username,
             "password": password
         })
+        self.__save_xsrf_token(response)
         if response.status_code != 200:
             raise DSpaceAuthenticationError()
-        self.__client.headers.update({"Authorization": response.headers.get("Authorization")})
-        self.__post_processing_response(response)
+        self.__client.headers["Authorization"] = response.headers["Authorization"]
 
-    def __update_client_info(self):
-        with open("pyproject.toml", "rb") as f:
-            toml = tomllib.load(f)
-            project_info = toml["tool"]["poetry"]
-            self.__client.headers.update({"User-Agent": f"{project_info['name']} {project_info['version']}"})
+    def login_with_token(self, token: str):
+        """Continue a session started elsewhere, such as a Shibboleth, OIDC, ORCID or SAML login in a browser.
+
+        After those logins DSpace leaves the token in the ``Authorization-cookie`` cookie.
+        """
+        self.__ensure_xsrf_token()
+        response = self.__client.post(self.__url("api/authn/login"), headers={
+            "Authorization": f"Bearer {token.removeprefix('Bearer ')}"
+        })
+        self.__save_xsrf_token(response)
+        if response.status_code != 200:
+            raise DSpaceAuthenticationError()
+        self.__client.headers["Authorization"] = response.headers["Authorization"]
+
+    def logout(self):
+        """End the session. DSpace ends every other session of the same user too."""
+        self.__request("POST", "api/authn/logout")
+        self.__client.headers.pop("Authorization", None)
+
+    def __url(self, path: str) -> str:
+        return urllib.parse.urljoin(self.__base_url, path)
+
+    def __ensure_xsrf_token(self):
+        # DSpace 8.0-8.2 and 9.0-9.1 only send the token when it is asked for
+        if "X-XSRF-TOKEN" not in self.__client.headers:
+            self.__save_xsrf_token(self.__client.get(self.__url("api/security/csrf")))
 
     def __save_xsrf_token(self, response: Response):
-        xsrf_cookie = response.cookies.get("DSPACE-XSRF-COOKIE")
-        if xsrf_cookie:
-            self.__client.headers.update({"X-XSRF-TOKEN": xsrf_cookie})
+        token = response.headers.get("DSPACE-XSRF-TOKEN") or response.cookies.get("DSPACE-XSRF-COOKIE")
+        if token:
+            self.__client.headers["X-XSRF-TOKEN"] = token
 
     def __refresh_token(self):
         auth = self.__client.headers.get("Authorization")
         if not auth:
             return
         jwt_token = jwt.decode(auth[len("Bearer "):], options={"verify_signature": False})
-        exp = datetime.datetime.fromtimestamp(jwt_token["exp"])
-
-        now = datetime.datetime.now()
-        if now > exp:
+        seconds_left = jwt_token["exp"] - time.time()
+        if seconds_left <= 0:
             log.error("Session Expired: Cannot refresh token")
             raise DSpaceSessionExpiredError()
-        if now + datetime.timedelta(minutes=self.__refresh_token_time) > exp:
-            response = self.__client.post(urllib.parse.urljoin(self.__base_url, "api/authn/login"))
-            self.__client.headers.update({"Authorization": response.headers.get("Authorization")})
-            self.__post_processing_response(response)
+        if seconds_left < self.__refresh_token_time * 60:
+            response = self.__client.post(self.__url("api/authn/login"))
+            self.__check_response(response)
+            self.__client.headers["Authorization"] = response.headers["Authorization"]
 
-    def __post_processing_response(self, response: Response):
+    def __check_response(self, response: Response):
+        self.__save_xsrf_token(response)
         if response.status_code >= 400:
-            error = DSpaceError(**response.json())
+            error = self.__parse_error(response)
             log.error(error)
             self.__error = error
             raise DSpaceApiError(error)
-        self.__save_xsrf_token(response)
-        self.__refresh_token()
         self.__error = None
 
+    @staticmethod
+    def __parse_error(response: Response) -> DSpaceError:
+        try:
+            return DSpaceError(**response.json())
+        except (ValueError, TypeError):
+            # Not the DSpace error format, e.g. an HTML page from a proxy in front of it
+            return DSpaceError(
+                timestamp=datetime.datetime.now(datetime.timezone.utc),
+                status=response.status_code,
+                error=response.reason_phrase,
+                message=response.text[:500],
+                path=response.url.path)
+
+    def __request(self, method: str, path: str, **kwargs) -> Response:
+        self.__refresh_token()
+        if method != "GET":
+            self.__ensure_xsrf_token()
+        response = self.__client.request(method, self.__url(path), **kwargs)
+        self.__check_response(response)
+        return response
+
     def api(self) -> DSpaceApiObject:
-        response = self.__client.get(urllib.parse.urljoin(self.__base_url, "api"))
-        self.__post_processing_response(response)
-        return DSpaceApiObject(**response.json())
+        return self.__fetch_object(DSpaceApiObject, "api")
 
     def __fetch_dspace_page(self, path: str, page: int = 0, size: int = 20) -> DSpaceResponsePage:
-        response = self.__client.get(urllib.parse.urljoin(self.__base_url, path),
-                                     params={"size": size, "page": page})
-        self.__post_processing_response(response)
+        response = self.__request("GET", path, params={"size": size, "page": page})
         return DSpaceResponsePage(**response.json())
 
     def __fetch_object(self, object_type: type[T], path: str) -> T:
-        response = self.__client.get(urllib.parse.urljoin(self.__base_url, path))
-        self.__post_processing_response(response)
-        return object_type(**response.json())
+        return object_type(**self.__request("GET", path).json())
 
     def __create_object(self, object_type: type[T], path: str, obj: BaseModel | None = None) -> T:
-        if obj:
-            object_json = obj.model_dump(exclude_none=True)
-        else:
-            object_json = {}
-        response = self.__client.post(urllib.parse.urljoin(self.__base_url, path),
-                                      json=object_json)
-        self.__post_processing_response(response)
-        return object_type(**response.json())
+        object_json = obj.model_dump(mode="json", by_alias=True, exclude_none=True) if obj else {}
+        return object_type(**self.__request("POST", path, json=object_json).json())
 
     def __update_metadata(self, object_type: type[T], path: str, metadata_patches: list[MetadataPatch]) -> T:
-        response = self.__client.patch(
-            urllib.parse.urljoin(self.__base_url, path),
-            json=[patch.model_dump(exclude_none=True) for patch in metadata_patches])
-        self.__post_processing_response(response)
-        return object_type(**response.json())
+        patches = [patch.model_dump(mode="json", by_alias=True, exclude_none=True) for patch in metadata_patches]
+        return object_type(**self.__request("PATCH", path, json=patches).json())
 
     def get_communities(self, page: int = 0, size: int = 20) -> DSpaceResponsePage:
         return self.__fetch_dspace_page("api/core/communities", page, size)
@@ -124,7 +176,7 @@ class DSpaceClient:
         return self.__fetch_dspace_page("api/eperson/groups", page, size)
 
     def get_epeople(self, page: int = 0, size: int = 20) -> DSpaceResponsePage:
-        return self.__fetch_dspace_page("/api/eperson/epersons", page, size)
+        return self.__fetch_dspace_page("api/eperson/epersons", page, size)
 
     def get_item_template(self, uuid: str) -> DSpaceItemTemplate:
         return self.__fetch_object(DSpaceItemTemplate, f"api/core/itemtemplates/{uuid}")
@@ -133,9 +185,7 @@ class DSpaceClient:
         return self.__fetch_object(DSpaceEPersonGroup, f"api/eperson/groups/{uuid}")
 
     def get_by_link(self, object_type: type[T], link: Link) -> T:
-        response = self.__client.get(link.href)
-        self.__post_processing_response(response)
-        return object_type(**response.json())
+        return self.__fetch_object(object_type, link.href)
 
     def create_item_template(self, collection: DSpaceCollection | str) -> DSpaceItemTemplate:
         if isinstance(collection, DSpaceCollection):
@@ -157,13 +207,10 @@ class DSpaceClient:
         return self.__update_metadata(DSpaceCollection, f"api/core/collections/{collection.id}", metadata_patches)
 
     def delete_item_template(self, uuid: str):
-        response = self.__client.delete(urllib.parse.urljoin(self.__base_url, f"api/core/itemtemplates/{uuid}"))
-        self.__post_processing_response(response)
+        self.__request("DELETE", f"api/core/itemtemplates/{uuid}")
 
     def delete_group(self, uuid: str, role_endpoint: EndpointGroup, timeout: int = 60):
-        response = self.__client.delete(
-            urllib.parse.urljoin(self.__base_url, f"api/core/collections/{uuid}/{role_endpoint}"), timeout=timeout)
-        self.__post_processing_response(response)
+        response = self.__request("DELETE", f"api/core/collections/{uuid}/{role_endpoint}", timeout=timeout)
         return response.status_code == 204
 
     def add_subgroup(self, group_parent: DSpaceEPersonGroup | str, group_child: DSpaceEPersonGroup | str,
@@ -172,11 +219,10 @@ class DSpaceClient:
             group_parent = group_parent.uuid
         if isinstance(group_child, DSpaceEPersonGroup):
             group_child = group_child.uuid
-        response = self.__client.post(
-            urllib.parse.urljoin(self.__base_url, f"api/eperson/groups/{group_parent}/subgroups"),
-            content=urllib.parse.urljoin(self.__base_url, f"api/eperson/groups/{group_child}").encode(),
-            timeout=timeout)
-        self.__post_processing_response(response)
+        response = self.__request(
+            "POST", f"api/eperson/groups/{group_parent}/subgroups",
+            content=self.__url(f"api/eperson/groups/{group_child}"),
+            headers={"Content-Type": "text/uri-list"}, timeout=timeout)
         return response.status_code == 204
 
     def remove_subgroup(self, group_parent: DSpaceEPersonGroup | str, group_child: DSpaceEPersonGroup | str,
@@ -185,11 +231,9 @@ class DSpaceClient:
             group_parent = group_parent.uuid
         if isinstance(group_child, DSpaceEPersonGroup):
             group_child = group_child.uuid
-        response = self.__client.delete(
-            urllib.parse.urljoin(self.__base_url, f"api/eperson/groups/{group_parent}/subgroups/{group_child}"),
-            timeout=timeout)
-        self.__post_processing_response(response)
+        response = self.__request(
+            "DELETE", f"api/eperson/groups/{group_parent}/subgroups/{group_child}", timeout=timeout)
         return response.status_code == 204
 
-    def get_last_execution_error(self) -> DSpaceError:
+    def get_last_execution_error(self) -> DSpaceError | None:
         return self.__error
