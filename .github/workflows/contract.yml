@@ -1,0 +1,61 @@
+# Opens an issue when the DSpace REST Contract changes
+name: REST Contract
+
+on:
+  schedule:
+    - cron: "41 9 * * 1"
+  workflow_dispatch:
+  # Only shows what the issue would say
+  pull_request:
+    paths:
+      - .github/rest-contract
+      - .github/workflows/contract.yml
+      - scripts/check_contract.py
+
+permissions:
+  contents: read
+
+env:
+  TITLE: The DSpace REST Contract changed
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - run: git clone --no-checkout https://github.com/DSpace/RestContract "$RUNNER_TEMP/contract"
+      - run: |
+          python scripts/check_contract.py "$RUNNER_TEMP/contract" > "$RUNNER_TEMP/issue.md"
+          cat "$RUNNER_TEMP/issue.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Open or update the issue
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          file="$RUNNER_TEMP/issue.md"
+          if [ ! -s "$file" ]; then
+            echo "Nothing new in the contract."
+            exit
+          fi
+          commit=$(tail -n 2 "$file" | head -n 1 | cut -d ' ' -f 2)
+          issues=$(gh issue list --state all --limit 1000 --json number,title,state,body,author)
+          mine='.[] | select(.title == env.TITLE and (.author.login | test("github-actions")))'
+          # Closing the issue means these changes were seen, so only newer ones open another
+          if [ -n "$(jq "$mine | select(.body | contains(\"$commit\")) | .number" <<< "$issues")" ]; then
+            echo "There is already an issue about $commit."
+            exit
+          fi
+          open=$(jq "[$mine | select(.state == \"OPEN\") | .number][0] // empty" <<< "$issues")
+          if [ -n "$open" ]; then
+            gh issue edit "$open" --body-file "$file"
+            gh issue comment "$open" --body "The contract changed again, and the description now has the latest changes."
+          else
+            gh issue create --title "$TITLE" --body-file "$file"
+          fi
