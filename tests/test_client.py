@@ -2,8 +2,10 @@ import json
 import logging
 import time
 
+import httpx
 import pytest
 
+from dspace import DSpaceAddressError
 from dspace import DSpaceApiError
 from dspace import DSpaceApiObject
 from dspace import DSpaceAuthenticationError
@@ -27,6 +29,30 @@ def test_works_outside_the_repository_folder(server, tmp_path, monkeypatch):
     client = DSpaceClient(server.url)
     assert client.api_info.dspaceVersion == "DSpace 10.2"
     assert server.last["headers"]["User-Agent"].startswith("dspace-client ")
+
+
+@pytest.mark.parametrize(
+    "status, headers, body, message",
+    [
+        (200, {}, b"<html></html>", "is not a DSpace REST API"),
+        (200, {}, b"[1]", "is not a DSpace REST API"),
+        (200, {}, b'{"name": "other"}', "is not a DSpace REST API"),
+        (404, {}, b"<html></html>", "There is no DSpace REST API at"),
+        (301, {"Location": "https://example.org/server/api"}, b"", "sends to https://example.org/server/api"),
+        (500, {}, b"broken", "500"),
+    ],
+)
+def test_address_of_something_else(monkeypatch, status, headers, body, message):
+    closed = []
+    monkeypatch.setattr(DSpaceClient, "close", lambda self: closed.append(True))
+    monkeypatch.setattr(httpx.Client, "send", lambda self, request, **kwargs: _response(request, status, headers, body))
+    with pytest.raises(DSpaceApiError if status == 500 else DSpaceAddressError, match=message):
+        DSpaceClient("https://example.org/")
+    assert closed == [True]
+
+
+def _response(request, status, headers, body):
+    return httpx.Response(status, headers=headers, content=body, request=request)
 
 
 def test_server_url_without_trailing_slash(server):

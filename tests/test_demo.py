@@ -93,3 +93,13 @@ def test_submission_settings():
         assert client.get_workflow_items(size=2).page.totalElements >= 0
         assert client.get_external_sources(size=5).objects
         assert client.get_vocabularies(size=5).objects
+        assert client.get_scripts(size=5).objects
+        assert client.get_processes(size=2).page.totalElements >= 0
+        assert client.get_subscriptions(size=2).page.totalElements >= 0
+        assert client.get_health().components
+
+
+def test_usage_and_alerts(demo):
+    assert demo.get_usage_reports(demo.get_sites().objects[0]).objects
+    assert demo.get_active_alerts().page.totalElements >= 0
+    assert demo.get_health().status

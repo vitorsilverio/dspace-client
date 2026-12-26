@@ -1,8 +1,10 @@
 """Communities, collections, items and their files."""
 
 import json
+from collections.abc import Callable
 from enum import StrEnum
 from pathlib import Path
+from uuid import uuid4
 
 from dspace._http import DSpaceHttp
 from dspace._http import FileInput
@@ -405,16 +407,40 @@ class ContentMixin(DSpaceHttp):
         with self._stream(f"{BITSTREAMS}/{ref_id(bitstream)}/content") as response:
             return response.read()
 
-    def download_bitstream(self, bitstream: Ref, destination: str | Path) -> Path:
-        """Save a file to a path, or with its own name in a folder that exists."""
+    def download_bitstream(
+        self,
+        bitstream: Ref,
+        destination: str | Path,
+        overwrite: bool = True,
+        progress: Callable[[int, int | None], object] | None = None,
+    ) -> Path:
+        """Save a file to a path, or with its own name in a folder that exists.
+
+        Without overwrite, a FileExistsError is raised when there is a file there already. progress is called with how
+        many bytes came so far and how many there are, or None when the server doesn't say. To cancel, raise an
+        exception in it. A download that stops halfway leaves nothing behind, and an older file stays as it was.
+        """
         destination = Path(destination)
         if destination.is_dir():
             # The name comes from the server: keep only its last part, so it can't leave the folder
             name = (self.get_bitstream(bitstream).name or "").replace("\\", "/").rsplit("/", 1)[-1]
             destination /= name if name not in ("", ".", "..") else ref_id(bitstream)
-        with self._stream(f"{BITSTREAMS}/{ref_id(bitstream)}/content") as response, destination.open("wb") as file:
-            for chunk in response.iter_bytes():
-                file.write(chunk)
+        if not overwrite and destination.exists():
+            raise FileExistsError(destination)
+        with self._stream(f"{BITSTREAMS}/{ref_id(bitstream)}/content") as response:
+            length = response.headers.get("Content-Length")
+            # When it comes compressed, the length is not the one of the file
+            total = int(length) if length and "Content-Encoding" not in response.headers else None
+            partial = destination.with_name(f".{uuid4().hex}.part")
+            try:
+                with partial.open("xb") as file:
+                    for chunk in response.iter_bytes():
+                        file.write(chunk)
+                        if progress is not None:
+                            progress(file.tell(), total)
+                partial.replace(destination)
+            finally:
+                partial.unlink(missing_ok=True)
         return destination
 
     def update_bitstream_metadata(self, bitstream: Ref, metadata_patches: list[MetadataPatch]) -> DSpaceBitstream:

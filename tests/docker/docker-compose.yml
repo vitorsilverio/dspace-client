@@ -24,8 +24,14 @@ services:
     command: ["python", "-u", "/fake_idp.py"]
     environment:
       DSPACE_PORT: ${DSPACE_PORT:-8080}
-    ports: ["127.0.0.1:9000:9000"]
+    ports: ["127.0.0.1:${IDP_PORT:-9000}:9000"]
     volumes: ["./fake_idp.py:/fake_idp.py:ro"]
+
+  mail:
+    image: python:3.13-alpine
+    command: ["python", "-u", "/fake_mail.py"]
+    ports: ["127.0.0.1:${MAIL_PORT:-8025}:8025"]
+    volumes: ["./fake_mail.py:/fake_mail.py:ro"]
 
   db:
     image: postgres:15

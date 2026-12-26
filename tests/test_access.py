@@ -79,9 +79,13 @@ def test_registration(server, client):
     client.update_registration_email(Registration(id=1, email="old@example.org"), "abc", "a@example.org")
     assert json.loads(server.last["body"])[0]["op"] == "replace"
 
+    found = ("GET", f"{API}/eperson/registrations/search/findByToken")
+    server.replies[found] = {"id": 1, "email": "a@example.org", "type": "registration"}
     client.create_eperson_from_registration("def", "Jane", "Doe", "secret")
     assert server.last["query"] == {"token": ["def"]}
-    assert json.loads(server.last["body"])["password"] == "secret"
+    body = json.loads(server.last["body"])
+    # Without the email here, the server creates an account that nobody can log in to
+    assert (body["email"], body["password"]) == ("a@example.org", "secret")
     client.merge_registration("u", "def", ["eperson.firstname", "eperson.lastname"])
     assert server.last["query"] == {"token": ["def"], "override": ["eperson.firstname,eperson.lastname"]}
 

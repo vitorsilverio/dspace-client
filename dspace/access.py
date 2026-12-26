@@ -217,6 +217,8 @@ class AccessMixin(DSpaceHttp):
         """Create the account of someone who registered, without logging in. The email comes with the token."""
         names = {"eperson.firstname": first_name, "eperson.lastname": last_name}
         body = {
+            # The server knows it from the token, but leaves the account without an email when it is not here
+            "email": self.find_registration(token).email,
             "canLogIn": True,
             "requireCertificate": False,
             "metadata": metadata_json({**(metadata or {}), **names}),

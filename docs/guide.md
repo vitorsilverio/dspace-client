@@ -18,6 +18,10 @@ run them on a real DSpace.
 - [Versions](#versions)
 - [Relationships](#relationships)
 - [Vocabularies and other services](#vocabularies-and-other-services)
+- [Scripts and spreadsheets](#scripts-and-spreadsheets)
+- [Statistics and reports](#statistics-and-reports)
+- [Subscriptions and requests](#subscriptions-and-requests)
+- [Looking after the server](#looking-after-the-server)
 - [Logging in with a browser](#logging-in-with-a-browser)
 - [Errors](#errors)
 
@@ -118,6 +122,8 @@ Besides a path, `upload_bitstream` takes bytes or an open file. To download, giv
 ```python
 client.download_bitstream(file, "copy.pdf")
 ```
+`download_bitstream` can also tell its progress, be cancelled, and refuse to replace a file that is there already.
+
 To find the files of an item:
 ```python
 for bundle in client.iterate(client.get_item_bundles(item)):
@@ -311,6 +317,79 @@ found = client.search_external_source("crossref", "on light").objects
 client.create_submission_from_external_entry(collection, found[0])
 ```
 
+## Scripts and spreadsheets
+DSpace has scripts for work on many items at once. They run on the server, and go on after the method returns:
+```python
+process = client.export_metadata(collection)
+process = client.wait_for_process(process)
+print(process.processStatus, client.get_process_output(process))
+
+spreadsheet = client.get_process_file(process, "exportCSV")
+client.download_bitstream(spreadsheet, "physics.csv")
+```
+After changing the file, `import_metadata` updates the items. With `validate_only` it only says what would change:
+```python
+process = client.wait_for_process(client.import_metadata("physics.csv", validate_only=True))
+print(client.get_process_output(process))
+```
+`change_access` changes who can open many items or files, `export_items` and `import_items` use ZIP files, and
+`run_curation_task` checks the content. `run_script` runs any other script:
+```python
+for script in client.iterate(client.get_scripts()):
+    print(script.name, [parameter.name for parameter in script.parameters])
+
+process = client.run_script("metadata-export", {"-i": item.handle, "-a": True})
+client.delete_process(client.wait_for_process(process))
+```
+
+## Statistics and reports
+How much an item, a collection or a community was used:
+```python
+for report in client.get_usage_reports(item).objects:
+    print(report.reportType, [(point.label, point.values) for point in report.points])
+```
+A program that shows the items to people can count the visits, with `client.record_view(item)`.
+
+Since DSpace 8, administrators can also find items by what they have or lack, if the server has it on
+(`contentreport.enable`):
+```py
+report = client.get_item_report(
+    [ReportCondition(field="dc.description.abstract", operator="doesnt_exist")], [ReportFilter.HAS_PDF_ORIGINAL]
+)
+print([found.name for found in report.items])
+```
+
+## Subscriptions and requests
+A subscription sends a user an email about what is new:
+```python
+from dspace import Frequency
+
+subscription = client.create_subscription(client.get_current_user(), collection, [Frequency.WEEKLY])
+print(subscription.frequencies)
+client.delete_subscription(subscription)
+```
+Readers can ask for a file that is not open to them. Whoever is responsible for the item gets an email with a link, and
+the last part of the link is the token to answer with:
+```py
+client.request_copy(item, bitstream, "reader@example.org", "A reader", "I need it for my thesis")
+client.answer_copy_request(token, accept=True, message="Here it is")
+```
+
+## Looking after the server
+```python
+health = client.get_health()
+for name, part in health.components.items():
+    print(name, part.status)
+```
+`create_alert` shows a warning to everyone on the site, and `update_alert` changes it or turns it off:
+```py
+alert = client.create_alert("Closed for maintenance at noon")
+alert.active = False
+client.update_alert(alert)
+```
+Since DSpace 10, `client.find_audit_events(item)` tells who changed something and when, if the server has it on
+(`audit.enabled`).
+
 ## Logging in with a browser
 With Shibboleth, OIDC, ORCID and SAML, another site asks for the password. The client opens a window for it, waits for the
 login to finish, and closes it:
@@ -335,8 +414,9 @@ try:
 except DSpaceApiError as error:
     print(error.dspace_error.status, error.dspace_error.message)
 ```
-A wrong password raises `DSpaceAuthenticationError`, and a login that ran out raises `DSpaceSessionExpiredError`. When the
-server can't be reached or takes too long, the exceptions come from [httpx](https://www.python-httpx.org/exceptions/).
+A wrong password raises `DSpaceAuthenticationError`, and a login that ran out raises `DSpaceSessionExpiredError`.
+`DSpaceClient` raises `DSpaceAddressError` when the address is not the one of a DSpace REST API. When the server can't be
+reached or takes too long, the exceptions come from [httpx](https://www.python-httpx.org/exceptions/).
 `DSpaceClient(address, timeout=300)` waits longer than the usual 60 seconds.
 
 Deleting a community deletes everything in it, and users and groups are deleted one by one:

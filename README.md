@@ -40,9 +40,9 @@ The client follows the [DSpace REST Contract](https://github.com/DSpace/RestCont
 | Communities, collections, items, bundles and bitstreams, with upload and download | 0.4.0 |
 | Search, facets, browse, and finding by handle or DOI | 0.4.0 |
 | Metadata schemas and fields, and bitstream formats | 0.4.0 |
-| Users, groups, permissions and researcher profiles, and login through a browser window | 0.5.0 |
+| Users, groups, permissions and researcher profiles, and login through a browser window | 0.6.0 |
 | Submission, workflow, versions, relationships, vocabularies and external sources | 0.6.0 |
-| Processes, statistics, subscriptions, alerts and audit | 0.7.0 |
+| Scripts and processes, statistics, reports, alerts, audit, subscriptions, requests for copies and feedback | 0.7.0 |
 | ORCID, suggestions, quality assurance, COAR Notify and OAI harvesting | 0.8.0 |
 | Async client | 0.9.0 |
 | The whole contract, with a stable API | 1.0.0 |

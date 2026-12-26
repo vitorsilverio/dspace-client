@@ -2,10 +2,12 @@ from datetime import date
 from datetime import datetime
 from enum import StrEnum
 from typing import Any
+from typing import Literal
 
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
+from pydantic import field_validator
 from pydantic import model_validator
 
 
@@ -227,7 +229,8 @@ class DSpaceEPerson(DSpaceObject):
 
     lastActive: datetime | None = None
     canLogIn: bool
-    email: str
+    # The server only shows it to the user and to administrators
+    email: str | None = None
     requireCertificate: bool
     selfRegistered: bool | None = None
     netid: str | None = None
@@ -333,6 +336,12 @@ class AccessConditionOption(BaseModel):
     hasEndDate: bool = False
     maxStartDate: date | None = None
     maxEndDate: date | None = None
+
+    @field_validator("maxStartDate", "maxEndDate", mode="before")
+    @classmethod
+    def _without_time(cls, value: Any) -> Any:
+        # DSpace 7 and 8 send a time too
+        return value.partition("T")[0] if isinstance(value, str) else value
 
 
 class AccessCondition(BaseModel):
@@ -743,6 +752,327 @@ class ExternalSourceEntry(BaseModel):
     links: dict[str, Link] | None = Field(alias="_links", default=None)
 
 
+class ProcessStatus(StrEnum):
+    """How a process is going."""
+
+    SCHEDULED = "SCHEDULED"
+    RUNNING = "RUNNING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+
+
+class ScriptParameter(BaseModel):
+    """Something that a script can be told, such as -i with the handle of a collection."""
+
+    name: str
+    nameLong: str | None = None
+    description: str | None = None
+    # string, date, boolean, file or output
+    type: str | None = None
+    mandatory: bool = False
+
+
+class Script(BaseModel):
+    """A task that the server can run, such as metadata-export or curate."""
+
+    id: str
+    name: str
+    description: str | None = None
+    parameters: list[ScriptParameter] = []
+
+
+class ProcessParameter(BaseModel):
+    """What a process was told when it started."""
+
+    name: str
+    value: str | None = None
+
+
+class Process(BaseModel):
+    """A script that is running, or that ran."""
+
+    processId: int
+    scriptName: str
+    processStatus: ProcessStatus
+    userId: str | None = None
+    creationTime: datetime | None = None
+    startTime: datetime | None = None
+    endTime: datetime | None = None
+    parameters: list[ProcessParameter] = []
+    links: dict[str, Link] | None = Field(alias="_links", default=None)
+
+    @property
+    def id(self) -> int:
+        """The same as ``processId``."""
+        return self.processId
+
+    @property
+    def finished(self) -> bool:
+        """Whether it is over, well or not."""
+        return self.processStatus in (ProcessStatus.COMPLETED, ProcessStatus.FAILED)
+
+
+class AlertSessions(StrEnum):
+    """Who may use the site during an alert."""
+
+    ALL = "all"
+    # Whoever is logged in already, and administrators
+    CURRENT = "current"
+    ADMIN = "admin"
+
+
+class SystemWideAlert(BaseModel):
+    """A warning that the site shows to everyone, such as one about maintenance."""
+
+    alertId: int
+    message: str | None = None
+    active: bool = False
+    # The time that the site counts down to
+    countdownTo: datetime | None = None
+    allowSessions: str | None = None
+
+    @property
+    def id(self) -> int:
+        """The same as ``alertId``."""
+        return self.alertId
+
+
+class AuditEvent(BaseModel):
+    """Something that was done to the content: by whom, to what and when.
+
+    The subject is what changed, and the object is the other thing involved, such as a file that was added.
+    """
+
+    id: str
+    eventType: str | None = None
+    timeStamp: datetime | None = None
+    epersonUUID: str | None = None
+    subjectUUID: str | None = None
+    subjectType: str | None = None
+    objectUUID: str | None = None
+    objectType: str | None = None
+    detail: str | None = None
+    # What changed in the metadata
+    metadataField: str | None = None
+    value: str | None = None
+    authority: str | None = None
+    confidence: int | None = None
+    place: int | None = None
+    action: str | None = None
+    checksum: str | None = None
+
+
+class Health(BaseModel):
+    """How the server is doing: UP, UP_WITH_ISSUES, OUT_OF_SERVICE or DOWN."""
+
+    status: str
+    # Each part of the server, such as db and solrSearchCore. Only administrators see them
+    components: dict[str, "Health"] = {}
+    details: dict[str, Any] = {}
+
+
+class ItemFilter(BaseModel):
+    """A rule that says which items something applies to. DSpace uses them for DOIs, among others."""
+
+    id: str
+
+
+class BulkAccessOptions(BaseModel):
+    """The access conditions that ``change_access`` accepts."""
+
+    id: str
+    itemAccessConditionOptions: list[AccessConditionOption] = []
+    bitstreamAccessConditionOptions: list[AccessConditionOption] = []
+
+
+class MetadataSecurity(BaseModel):
+    """The levels of security that the metadata of a kind of item can have."""
+
+    metadataSecurityDefault: list[int] = []
+    # For the fields with levels of their own
+    metadataCustomSecurity: dict[str, list[int]] = {}
+
+
+class UsageReportType(StrEnum):
+    """What a usage report counts."""
+
+    TOTAL_VISITS = "TotalVisits"
+    TOTAL_VISITS_PER_MONTH = "TotalVisitsPerMonth"
+    # Only for items
+    TOTAL_DOWNLOADS = "TotalDownloads"
+    TOP_COUNTRIES = "TopCountries"
+    TOP_CITIES = "TopCities"
+
+
+class UsageReportPoint(BaseModel):
+    """A line of a usage report, such as a month, a country or an item."""
+
+    id: str | None = None
+    label: str | None = None
+    type: str | None = None
+    # Usually only "views"
+    values: dict[str, int] = {}
+
+
+class UsageReport(BaseModel):
+    """How much something was visited or downloaded."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str
+    reportType: str | None = Field(alias="report-type", default=None)
+    points: list[UsageReportPoint] = []
+
+
+class ReportFilter(StrEnum):
+    """What the content reports can look for in the items."""
+
+    IS_ITEM = "is_item"
+    IS_WITHDRAWN = "is_withdrawn"
+    IS_NOT_WITHDRAWN = "is_not_withdrawn"
+    IS_DISCOVERABLE = "is_discoverable"
+    IS_NOT_DISCOVERABLE = "is_not_discoverable"
+    HAS_MULTIPLE_ORIGINALS = "has_multiple_originals"
+    HAS_NO_ORIGINALS = "has_no_originals"
+    HAS_ONE_ORIGINAL = "has_one_original"
+    HAS_DOC_ORIGINAL = "has_doc_original"
+    HAS_IMAGE_ORIGINAL = "has_image_original"
+    HAS_UNSUPPORTED_TYPE = "has_unsupp_type"
+    HAS_MIXED_ORIGINAL = "has_mixed_original"
+    HAS_PDF_ORIGINAL = "has_pdf_original"
+    HAS_JPEG_ORIGINAL = "has_jpg_original"
+    HAS_SMALL_PDF = "has_small_pdf"
+    HAS_LARGE_PDF = "has_large_pdf"
+    HAS_DOC_WITHOUT_TEXT = "has_doc_without_text"
+    HAS_ONLY_SUPPORTED_IMAGE_TYPE = "has_only_supp_image_type"
+    HAS_UNSUPPORTED_IMAGE_TYPE = "has_unsupp_image_type"
+    HAS_ONLY_SUPPORTED_DOC_TYPE = "has_only_supp_doc_type"
+    HAS_UNSUPPORTED_DOC_TYPE = "has_unsupp_doc_type"
+    HAS_UNSUPPORTED_BUNDLE = "has_unsupported_bundle"
+    HAS_SMALL_THUMBNAIL = "has_small_thumbnail"
+    HAS_ORIGINAL_WITHOUT_THUMBNAIL = "has_original_without_thumbnail"
+    HAS_INVALID_THUMBNAIL_NAME = "has_invalid_thumbnail_name"
+    HAS_NON_GENERATED_THUMBNAIL = "has_non_generated_thumb"
+    NO_LICENSE = "no_license"
+    HAS_LICENSE_DOCUMENTATION = "has_license_documentation"
+    HAS_RESTRICTED_ORIGINAL = "has_restricted_original"
+    HAS_RESTRICTED_THUMBNAIL = "has_restricted_thumbnail"
+    HAS_RESTRICTED_METADATA = "has_restricted_metadata"
+
+
+class ReportCondition(BaseModel):
+    """What the metadata of the items in a report must have, such as dc.title contains light.
+
+    The operators are exists, doesnt_exist, equals, not_equals, like, not_like, contains, doesnt_contain, matches and
+    doesnt_match.
+    """
+
+    field: str
+    operator: str
+    value: str = ""
+
+
+class CollectionReportLine(BaseModel):
+    """How many items of a collection match each filter of a report."""
+
+    label: str | None = None
+    handle: str | None = None
+    community_label: str | None = None
+    community_handle: str | None = None
+    nb_total_items: int = 0
+    all_filters_value: int = 0
+    values: dict[str, int] = {}
+
+
+class CollectionReport(BaseModel):
+    """How many items match some filters, by collection and in all of them."""
+
+    collections: list[CollectionReportLine] = []
+    summary: CollectionReportLine | None = None
+
+
+class ReportItem(DSpaceItem):
+    """An item in a report, with the collection that it is in."""
+
+    # The server calls it filtered-item, but it is the same item as anywhere else
+    type: Literal["item"] = "item"
+    owningCollection: DSpaceCollection | None = None
+
+    @field_validator("type", mode="before")
+    @classmethod
+    def _same_type(cls, value: str) -> str:
+        return "item"
+
+
+class ItemReport(BaseModel):
+    """A page of the items that match a report."""
+
+    items: list[ReportItem] = []
+    # How many match the conditions, before the filters. The filters can leave a page with fewer items, or none
+    itemCount: int = 0
+
+
+class Frequency(StrEnum):
+    """How often a subscription sends an email."""
+
+    DAILY = "D"
+    WEEKLY = "W"
+    MONTHLY = "M"
+
+
+class SubscriptionParameter(BaseModel):
+    """A setting of a subscription. For now there is only its frequency."""
+
+    name: str
+    value: str
+
+
+class Subscription(BaseModel):
+    """That a user gets an email about what is new in a community or collection."""
+
+    id: int
+    subscriptionType: str | None = None
+    subscriptionParameterList: list[SubscriptionParameter] = []
+
+    @property
+    def frequencies(self) -> list[Frequency]:
+        """How often it sends an email."""
+        return [Frequency(item.value) for item in self.subscriptionParameterList if item.name == "frequency"]
+
+
+class CopyRequest(BaseModel):
+    """A request from a reader for files that are not open to them."""
+
+    id: int
+    itemId: str | None = None
+    # Without it, the request is for every file of the item
+    bitstreamId: str | None = None
+    allfiles: bool = False
+    requestName: str | None = None
+    requestEmail: str | None = None
+    requestMessage: str | None = None
+    requestDate: datetime | None = None
+    expires: datetime | None = None
+    # Whoever has the token can answer the request
+    token: str | None = None
+    # When there is no date yet, nobody answered
+    decisionDate: datetime | None = None
+    acceptRequest: bool = False
+    # Whoever has this one can download the files. DSpace 9 or later
+    accessToken: str | None = None
+    accessExpiry: datetime | None = None
+    accessExpired: bool = False
+
+
+class CaptchaChallenge(BaseModel):
+    """A sum that takes a moment to solve, which keeps spammers away. ``solve_captcha`` does it."""
+
+    algorithm: str
+    challenge: str
+    salt: str
+    signature: str
+
+
 class DSpaceObjectList(BaseModel):
     """The objects of a page, in the attribute for their type. ``DSpaceResponsePage.objects`` works for any type."""
 
@@ -785,6 +1115,14 @@ class DSpaceObjectList(BaseModel):
     vocabularyentries: list[VocabularyEntry] | None = None
     externalsources: list[ExternalSource] | None = None
     externalsourceentries: list[ExternalSourceEntry] | None = None
+    processes: list[Process] | None = None
+    scripts: list[Script] | None = None
+    systemwidealerts: list[SystemWideAlert] | None = None
+    auditevents: list[AuditEvent] | None = None
+    itemfilters: list[ItemFilter] | None = None
+    bulkaccessconditionoptions: list[BulkAccessOptions] | None = None
+    usagereports: list[UsageReport] | None = None
+    subscriptions: list[Subscription] | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -807,6 +1145,7 @@ class DSpaceObjectList(BaseModel):
                 "vocabularyEntryDetails": "vocabularyentries",
                 "children": "vocabularyentries",
                 "externalSourceEntries": "externalsourceentries",
+                "files": "bitstreams",
             }
             data = {names.get(key, key): value for key, value in data.items()}
             # The entries of a browse and of a vocabulary come under the same name

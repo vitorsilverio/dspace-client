@@ -83,9 +83,9 @@ def uuids(page):
     return [obj.uuid for obj in page.objects]
 
 
-def wait_for(condition):
+def wait_for(condition, seconds=10):
     """The search index can take a moment to show what was just written."""
-    for _ in range(20):
+    for _ in range(seconds * 2):
         if result := condition():
             return result
         time.sleep(0.5)

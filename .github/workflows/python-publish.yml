@@ -9,7 +9,20 @@ permissions:
   contents: read
 
 jobs:
+  version:
+    # A release that was made before its version number was merged would send the previous version again
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          grep --quiet --line-regexp "version = \"${TAG#v}\"" pyproject.toml && exit
+          echo "::error::The tag $TAG is not the $(grep --max-count=1 '^version' pyproject.toml) of pyproject.toml"
+          exit 1
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+
   checks:
+    needs: version
     uses: ./.github/workflows/checks.yml
 
   deploy:

@@ -135,6 +135,31 @@ def test_failed_download_leaves_no_file(logged_in, tmp_path):
     assert not (tmp_path / "file.txt").exists()
 
 
+def test_download_tells_its_progress(server, logged_in, tmp_path):
+    server.replies["GET", f"{API}/core/bitstreams/b/content"] = b"x" * 200_000
+    steps = []
+    logged_in.download_bitstream("b", tmp_path / "file.txt", progress=lambda done, total: steps.append((done, total)))
+    assert steps[-1] == (200_000, 200_000)
+    assert [done for done, _ in steps] == sorted(done for done, _ in steps)
+
+
+def test_cancelled_download_keeps_the_older_file(server, logged_in, tmp_path):
+    server.replies["GET", f"{API}/core/bitstreams/b/content"] = b"new"
+    path = tmp_path / "file.txt"
+    path.write_text("old")
+
+    def cancel(done, total):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        logged_in.download_bitstream("b", path, progress=cancel)
+    with pytest.raises(FileExistsError):
+        logged_in.download_bitstream("b", path, overwrite=False)
+    assert [(file.name, file.read_text()) for file in tmp_path.iterdir()] == [("file.txt", "old")]
+    logged_in.download_bitstream("b", path)
+    assert path.read_text() == "new"
+
+
 @pytest.mark.parametrize("current, method", [(None, "POST"), (BITSTREAM, "PUT")])
 def test_primary_bitstream(server, logged_in, current, method):
     path = f"{API}/core/bundles/b/primaryBitstream"

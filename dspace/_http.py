@@ -28,6 +28,7 @@ from dspace.dspace_objects import LoginMethod
 from dspace.dspace_objects import Metadata
 from dspace.dspace_objects import MetadataPatch
 from dspace.dspace_objects import SearchResults
+from dspace.exceptions import DSpaceAddressError
 from dspace.exceptions import DSpaceApiError
 from dspace.exceptions import DSpaceAuthenticationError
 from dspace.exceptions import DSpaceSessionExpiredError
@@ -61,13 +62,35 @@ class DSpaceHttp:
 
         server is the address of the REST API, such as ``https://demo.dspace.org/server/``. The login is renewed when it
         has less than refresh_token_time minutes left, and a request can take up to timeout seconds.
+
+        Raises DSpaceAddressError when there is something else at the address.
         """
         # urljoin drops the last path segment ("server") when there is no trailing slash
         self.__base_url = server.rstrip("/") + "/"
         self.__client = Client(headers={"User-Agent": _user_agent()}, timeout=timeout)
         self.__error = None
         self.__refresh_token_time = refresh_token_time
-        self.api_info = self.api()
+        try:
+            self.api_info = self.__connect()
+        except BaseException:
+            # Nobody gets the client, so nobody else can close it
+            self.close()
+            raise
+
+    def __connect(self) -> DSpaceApiObject:
+        address = self._url("api")
+        try:
+            response = self._request("GET", "api")
+        except DSpaceApiError as error:
+            if error.dspace_error.status == 404:
+                raise DSpaceAddressError(f"There is no DSpace REST API at {address}") from error
+            raise
+        if response.is_redirect:
+            raise DSpaceAddressError(f"{address} sends to {response.headers.get('Location')}. Use that address instead")
+        try:
+            return DSpaceApiObject(**response.json())
+        except (ValueError, TypeError) as error:
+            raise DSpaceAddressError(f"What is at {address} is not a DSpace REST API") from error
 
     def __enter__(self) -> Self:
         return self

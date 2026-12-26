@@ -53,6 +53,9 @@ nav:
       - Versions and relationships: reference/relations.md
       - Vocabularies and external sources: reference/vocabularies.md
       - Metadata fields and file formats: reference/registries.md
+      - Scripts, alerts and the server: reference/administration.md
+      - Statistics and reports: reference/statistics.md
+      - Subscriptions, requests and feedback: reference/contact.md
       - Objects: reference/objects.md
       - Errors: reference/errors.md
 
