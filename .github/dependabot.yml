@@ -9,6 +9,9 @@ updates:
     directory: "/" # Location of package manifests
     schedule:
       interval: "weekly"
+    # Only change the versions that the package accepts when the new one is outside of them, and keep the old ones.
+    # A change there makes a release, see AGENTS.md
+    versioning-strategy: widen
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
