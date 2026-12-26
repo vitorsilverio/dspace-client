@@ -837,7 +837,8 @@ class Process(BaseModel):
 
     processId: int
     scriptName: str
-    processStatus: ProcessStatus
+    # None when the server refused what the script was told, and keeps a process that never started
+    processStatus: ProcessStatus | None = None
     userId: str | None = None
     creationTime: datetime | None = None
     startTime: datetime | None = None
@@ -852,8 +853,8 @@ class Process(BaseModel):
 
     @property
     def finished(self) -> bool:
-        """Whether it is over, well or not."""
-        return self.processStatus in (ProcessStatus.COMPLETED, ProcessStatus.FAILED)
+        """Whether it is over, well or not. One that never started is over too."""
+        return self.processStatus not in (ProcessStatus.SCHEDULED, ProcessStatus.RUNNING)
 
 
 class AlertSessions(StrEnum):

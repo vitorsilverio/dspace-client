@@ -96,6 +96,9 @@ def test_waits_for_a_process(server, logged_in):
         logged_in.wait_for_process(1, timeout=0.05, interval=0.02)
     server.replies["GET", f"{API}/system/processes/1"] = process("FAILED")
     assert logged_in.wait_for_process(1).processStatus == ProcessStatus.FAILED
+    # The server keeps the ones that it refused to start
+    server.replies["GET", f"{API}/system/processes/1"] = process(None)
+    assert logged_in.wait_for_process(1).processStatus is None
 
 
 def test_output_that_does_not_exist_yet(server, logged_in):
