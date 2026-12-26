@@ -16,13 +16,18 @@ FIELDS = "api/core/metadatafields"
 class RegistriesMixin(DSpaceHttp):
     # Bitstream formats
 
+    """Bitstream formats, metadata schemas and metadata fields."""
+
     def get_bitstream_formats(self, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        """The file formats that the repository recognizes."""
         return self._get_page(FORMATS, page, size)
 
     def get_bitstream_format_by_id(self, bitstream_format: Ref) -> DSpaceBitstreamFormat:
+        """Get a format by its id."""
         return self._get(DSpaceBitstreamFormat, f"{FORMATS}/{ref_id(bitstream_format)}")
 
     def create_bitstream_format(self, bitstream_format: DSpaceBitstreamFormat) -> DSpaceBitstreamFormat:
+        """Add a format, so that files with its extensions are recognized."""
         return self._post(DSpaceBitstreamFormat, FORMATS, bitstream_format)
 
     def update_bitstream_format(self, bitstream_format: DSpaceBitstreamFormat) -> DSpaceBitstreamFormat:
@@ -30,17 +35,21 @@ class RegistriesMixin(DSpaceHttp):
         return self._put(DSpaceBitstreamFormat, f"{FORMATS}/{ref_id(bitstream_format)}", bitstream_format)
 
     def delete_bitstream_format(self, bitstream_format: Ref):
+        """Delete a format. Its files go back to the unknown format."""
         self._request("DELETE", f"{FORMATS}/{ref_id(bitstream_format)}")
 
     # Metadata schemas
 
     def get_metadata_schemas(self, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        """The metadata schemas, such as dc and dcterms."""
         return self._get_page(SCHEMAS, page, size)
 
     def get_metadata_schema(self, schema: Ref) -> DSpaceMetadataSchema:
+        """Get a schema by its id."""
         return self._get(DSpaceMetadataSchema, f"{SCHEMAS}/{ref_id(schema)}")
 
     def create_metadata_schema(self, prefix: str, namespace: str) -> DSpaceMetadataSchema:
+        """Create a schema. The prefix is what comes before the first dot in the name of its fields."""
         return self._post(DSpaceMetadataSchema, SCHEMAS, DSpaceMetadataSchema(prefix=prefix, namespace=namespace))
 
     def update_metadata_schema(self, schema: DSpaceMetadataSchema) -> DSpaceMetadataSchema:
@@ -48,6 +57,7 @@ class RegistriesMixin(DSpaceHttp):
         return self._put(DSpaceMetadataSchema, f"{SCHEMAS}/{ref_id(schema)}", schema)
 
     def delete_metadata_schema(self, schema: Ref):
+        """Delete a schema."""
         self._request("DELETE", f"{SCHEMAS}/{ref_id(schema)}")
 
     # Metadata fields
@@ -80,14 +90,17 @@ class RegistriesMixin(DSpaceHttp):
         )
 
     def get_metadata_field(self, field: Ref) -> DSpaceMetadataField:
+        """Get a field by its id."""
         return self._get(DSpaceMetadataField, f"{FIELDS}/{ref_id(field)}")
 
     def get_metadata_field_schema(self, field: Ref) -> DSpaceMetadataSchema:
+        """The schema that a field belongs to."""
         return self._get(DSpaceMetadataSchema, f"{FIELDS}/{ref_id(field)}/schema")
 
     def create_metadata_field(
         self, schema: Ref, element: str, qualifier: str | None = None, scope_note: str | None = None
     ) -> DSpaceMetadataField:
+        """Create a field, such as dc.contributor.author, where contributor is the element and author the qualifier."""
         field = DSpaceMetadataField(element=element, qualifier=qualifier, scopeNote=scope_note)
         return self._post(DSpaceMetadataField, FIELDS, field, schemaId=ref_id(schema))
 
@@ -96,4 +109,5 @@ class RegistriesMixin(DSpaceHttp):
         return self._put(DSpaceMetadataField, f"{FIELDS}/{ref_id(field)}", field)
 
     def delete_metadata_field(self, field: Ref):
+        """Delete a field."""
         self._request("DELETE", f"{FIELDS}/{ref_id(field)}")

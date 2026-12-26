@@ -10,6 +10,8 @@ from pydantic import model_validator
 
 
 class DSpaceError(BaseModel):
+    """The details of an error, as the server describes it."""
+
     timestamp: datetime
     status: int
     error: str
@@ -18,10 +20,14 @@ class DSpaceError(BaseModel):
 
 
 class Link(BaseModel):
+    """The address of a related object. ``DSpaceClient.get_by_link`` opens it."""
+
     href: str
 
 
 class Metadata(BaseModel):
+    """One value of a metadata field."""
+
     # Old content can have empty values
     value: str | None
     language: str | None = None
@@ -31,6 +37,8 @@ class Metadata(BaseModel):
 
 
 class PatchOperation(StrEnum):
+    """What a MetadataPatch does."""
+
     ADD = "add"
     MOVE = "move"
     REMOVE = "remove"
@@ -38,6 +46,12 @@ class PatchOperation(StrEnum):
 
 
 class MetadataPatch(BaseModel):
+    """A change to part of the metadata.
+
+    The path is ``/metadata/dc.title`` for all the values of a field, ``/metadata/dc.title/0`` for the first one, and
+    ``/metadata/dc.title/-`` to add one at the end.
+    """
+
     model_config = ConfigDict(populate_by_name=True)
 
     op: PatchOperation
@@ -47,6 +61,8 @@ class MetadataPatch(BaseModel):
 
 
 class DSpaceApiObject(BaseModel):
+    """What the server says about itself, such as its name and version."""
+
     dspaceUI: str
     dspaceName: str
     dspaceServer: str
@@ -64,6 +80,8 @@ class LoginMethod(BaseModel):
 
 
 class DSpaceObject(BaseModel):
+    """What every object has. The other models add the properties of their type."""
+
     type: str
     id: int | str | None = None
     metadata: dict[str, list[Metadata]] | None = None
@@ -74,14 +92,20 @@ class DSpaceObject(BaseModel):
 
 
 class DSpaceCommunity(DSpaceObject):
+    """A group of collections and of other communities."""
+
     archivedItemsCount: int
 
 
 class DSpaceCollection(DSpaceObject):
+    """A group of items."""
+
     archivedItemsCount: int
 
 
 class DSpaceItem(DSpaceObject):
+    """A work in the repository, with its metadata. Its files are in bundles."""
+
     inArchive: bool
     discoverable: bool
     withdrawn: bool
@@ -90,15 +114,19 @@ class DSpaceItem(DSpaceObject):
 
 
 class DSpaceBundle(DSpaceObject):
-    pass
+    """A group of files of an item. ORIGINAL has the ones that people upload."""
 
 
 class CheckSum(BaseModel):
+    """The checksum that the server calculated for a file."""
+
     checkSumAlgorithm: str
     value: str
 
 
 class DSpaceBitstream(DSpaceObject):
+    """A file, with its details but not its content."""
+
     sizeBytes: int | None = None
     checkSum: CheckSum | None = None
     sequenceId: int | None = None
@@ -106,18 +134,24 @@ class DSpaceBitstream(DSpaceObject):
 
 
 class DSpaceSite(DSpaceObject):
-    pass
+    """The repository as a whole."""
 
 
 class DSpaceItemTemplate(DSpaceObject):
+    """The metadata that every new item of a collection starts with."""
+
     lastModified: datetime | None = None
 
 
 class DSpaceEPersonGroup(DSpaceObject):
+    """A group of users."""
+
     permanent: bool
 
 
 class DSpaceResourcePolicy(DSpaceObject):
+    """A permission: who may do an action, and when."""
+
     type: str | None = None
     policyType: str | None = None
     description: str | None = None
@@ -127,6 +161,8 @@ class DSpaceResourcePolicy(DSpaceObject):
 
 
 class DSpaceEPerson(DSpaceObject):
+    """A user."""
+
     lastActive: datetime | None = None
     canLogIn: bool
     email: str
@@ -136,12 +172,16 @@ class DSpaceEPerson(DSpaceObject):
 
 
 class SupportLevel(StrEnum):
+    """How far the repository commits to keep files of a format usable."""
+
     UNKNOWN = "UNKNOWN"
     KNOWN = "KNOWN"
     SUPPORTED = "SUPPORTED"
 
 
 class DSpaceBitstreamFormat(DSpaceObject):
+    """A type of file that the repository recognizes by its extensions."""
+
     type: str = "bitstreamformat"
     shortDescription: str
     description: str | None = None
@@ -152,12 +192,16 @@ class DSpaceBitstreamFormat(DSpaceObject):
 
 
 class DSpaceMetadataSchema(DSpaceObject):
+    """A set of metadata fields with the same prefix, such as dc."""
+
     type: str = "metadataschema"
     prefix: str
     namespace: str
 
 
 class DSpaceMetadataField(DSpaceObject):
+    """A metadata field, such as title in the dc schema."""
+
     type: str = "metadatafield"
     element: str
     qualifier: str | None = None
@@ -180,12 +224,16 @@ class AccessStatus(BaseModel):
 
 
 class Identifier(BaseModel):
+    """A handle, DOI or other permanent name of an item."""
+
     value: str
     identifierType: str | None = None
     identifierStatus: str | None = None
 
 
 class SortOption(BaseModel):
+    """A way to sort results."""
+
     name: str
     metadata: str | None = None
     sortOrder: str | None = None
@@ -206,6 +254,8 @@ class BrowseIndex(DSpaceObject):
 
 
 class BrowseEntry(BaseModel):
+    """A value in a browse index, such as an author, with the number of items that have it."""
+
     value: str
     count: int
     authority: str | None = None
@@ -214,6 +264,8 @@ class BrowseEntry(BaseModel):
 
 
 class DSpaceObjectList(BaseModel):
+    """The objects of a page, in the attribute for their type. ``DSpaceResponsePage.objects`` works for any type."""
+
     communities: list[DSpaceCommunity] | None = None
     collections: list[DSpaceCollection] | None = None
     items: list[DSpaceItem] | None = None
@@ -245,6 +297,8 @@ class DSpaceObjectList(BaseModel):
 
 
 class DSpacePageDetail(BaseModel):
+    """Where a page is in the whole list. The first page is number 0."""
+
     size: int
     totalElements: int
     totalPages: int
@@ -252,6 +306,8 @@ class DSpacePageDetail(BaseModel):
 
 
 class DSpaceResponsePage(BaseModel):
+    """One page of a list. ``DSpaceClient.iterate`` goes through all of them."""
+
     embedded: DSpaceObjectList | None = Field(alias="_embedded", default=None)
     links: dict[str, Link] = Field(alias="_links")
     page: DSpacePageDetail
@@ -313,12 +369,16 @@ class SearchFilterOption(BaseModel):
 
 
 class SearchConfiguration(BaseModel):
+    """The filters and sort options that a search accepts."""
+
     filters: list[SearchFilterOption] = []
     sortOptions: list[SortOption] = []
     defaultSortOption: SortOption | None = None
 
 
 class FacetValue(BaseModel):
+    """A value of a facet, with the number of results that have it."""
+
     label: str
     count: int
     authorityKey: str | None = None
@@ -344,6 +404,8 @@ class Facet(BaseModel):
 
 
 class SearchHit(BaseModel):
+    """One result of a search."""
+
     object: DSpaceObject
     # The parts of the metadata that matched, by field, with the matches between <em> and </em>
     hitHighlights: dict[str, list[str]] = {}
@@ -359,6 +421,8 @@ class SearchHit(BaseModel):
 
 
 class SearchResults(BaseModel):
+    """One page of the results of a search. ``DSpaceClient.iterate`` goes through all of them."""
+
     hits: list[SearchHit] = []
     page: DSpacePageDetail
     links: dict[str, Link] = Field(alias="_links")
@@ -381,6 +445,7 @@ class SearchResults(BaseModel):
 
     @property
     def objects(self) -> list[SearchHit]:
+        """The same as ``hits``, so that ``iterate`` works on searches too."""
         return self.hits
 
 
@@ -397,6 +462,8 @@ def _lift(data: Any, **paths: tuple[str, str]) -> Any:
 
 
 class EndpointGroup(StrEnum):
+    """The roles that a collection can have a group for."""
+
     ADMIN = "adminGroup"
     SUBMITTERS = "submittersGroup"
     ITEMREAD = "itemReadGroup"
