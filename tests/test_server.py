@@ -337,8 +337,14 @@ def test_feeds(client, item, collection):
 
 
 def test_sitemaps(client):
-    # The server writes them every minute
-    wait_for(lambda: "sitemap0.xml" in client.get_sitemap(), seconds=70)
+    def index():
+        # The server writes them every minute, so there is none when it has just started
+        try:
+            return client.get_sitemap()
+        except DSpaceApiError as error:
+            assert error.dspace_error.status == 404
+
+    assert "sitemap0.xml" in wait_for(index, seconds=70)
     assert "<urlset" in client.get_sitemap("sitemap0.xml")
 
 
