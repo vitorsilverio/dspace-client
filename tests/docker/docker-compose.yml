@@ -17,6 +17,7 @@ services:
     volumes:
       - ./start-dspace.sh:/start-dspace.sh:ro
       - ./local.cfg:/dspace/config/local.cfg:ro
+      - ./structure.xml:/structure.xml:ro
 
   idp:
     image: python:3.13-alpine

@@ -70,3 +70,26 @@ def test_what_anyone_may_do(demo):
     community = demo.get_top_communities(size=1).objects[0]
     assert demo.get_current_user() is None
     assert demo.is_authorized("administratorOf", community) is False
+
+
+def test_versions_and_relationships(demo):
+    assert demo.get_entity_types(size=5).objects
+    assert demo.get_relationship_types("Publication", size=5).objects
+    item = demo.search(dso_type="item", size=1).hits[0].object
+    assert demo.get_item_relationships(item).page.totalElements >= 0
+    version = demo.get_item_version(item)
+    assert version is None or demo.get_version_item(version).uuid == item.uuid
+
+
+def test_submission_settings():
+    with DSpaceClient("https://demo.dspace.org/server/") as client:
+        client.login("dspacedemo+admin@gmail.com", "dspace")
+        collection = client.get_collections(size=1).objects[0]
+        definition = client.find_submission_definition(collection)
+        forms = [section.id for section in definition.sections if section.sectionType == "submission-form"]
+        assert client.get_submission_form(forms[0]).fields
+        assert client.find_workflow_definition(collection).name
+        assert client.get_submissions(size=2).page.totalElements >= 0
+        assert client.get_workflow_items(size=2).page.totalElements >= 0
+        assert client.get_external_sources(size=5).objects
+        assert client.get_vocabularies(size=5).objects

@@ -1,5 +1,6 @@
 import datetime
 import logging
+import mimetypes
 import re
 import time
 import urllib.parse
@@ -7,7 +8,9 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version
+from pathlib import Path
 from typing import Any
+from typing import BinaryIO
 from typing import Self
 from typing import TypeVar
 
@@ -19,7 +22,6 @@ from pydantic import BaseModel
 from dspace import _browser
 from dspace.dspace_objects import DSpaceApiObject
 from dspace.dspace_objects import DSpaceError
-from dspace.dspace_objects import DSpaceObject
 from dspace.dspace_objects import DSpaceResponsePage
 from dspace.dspace_objects import Link
 from dspace.dspace_objects import LoginMethod
@@ -36,9 +38,12 @@ log.addHandler(logging.NullHandler())
 T = TypeVar("T")
 
 # What most methods accept to say which object they are about: the object itself or its uuid or id
-Ref = DSpaceObject | str | int
+Ref = BaseModel | str | int
 # Metadata by field. A plain text is short for one value without a language
 MetadataInput = dict[str, "str | Metadata | list[str | Metadata]"]
+
+# A file to upload: its path, its content or an open file
+FileInput = str | Path | bytes | BinaryIO
 
 
 def _user_agent() -> str:
@@ -302,8 +307,8 @@ def _to_json(obj: BaseModel | dict) -> dict:
 
 def ref_id(ref: Ref) -> str:
     """The identifier to use in a path."""
-    if isinstance(ref, DSpaceObject):
-        ref = ref.uuid or ref.id
+    if isinstance(ref, BaseModel):
+        ref = getattr(ref, "uuid", None) or getattr(ref, "id", None)
         if ref is None:
             raise ValueError("The object has no uuid or id")
     return urllib.parse.quote(str(ref), safe="")
@@ -317,6 +322,19 @@ def metadata_json(metadata: MetadataInput) -> dict[str, list[dict]]:
         values = [Metadata(value=value) if isinstance(value, str) else value for value in values]
         result[name] = [_to_json(value) for value in values]
     return result
+
+
+@contextmanager
+def file_part(file: FileInput, name: str | None = None) -> Iterator[tuple[str, bytes | BinaryIO, str]]:
+    """The name, content and type of a file, as a part of a request."""
+    if isinstance(file, str | Path):
+        with Path(file).open("rb") as opened, file_part(opened, name or Path(file).name) as part:
+            yield part
+        return
+    name = name or Path(str(getattr(file, "name", ""))).name
+    if not name:
+        raise ValueError("A name is required for a file that does not have one")
+    yield name, file, mimetypes.guess_type(name)[0] or "application/octet-stream"
 
 
 def new_object_json(metadata: MetadataInput, **properties: Any) -> dict[str, Any]:

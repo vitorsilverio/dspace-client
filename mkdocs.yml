@@ -48,6 +48,10 @@ nav:
       - Communities, collections, items and files: reference/content.md
       - Search and browse: reference/discovery.md
       - Users, groups and permissions: reference/access.md
+      - Submissions: reference/submission.md
+      - Review of submissions: reference/workflow.md
+      - Versions and relationships: reference/relations.md
+      - Vocabularies and external sources: reference/vocabularies.md
       - Metadata fields and file formats: reference/registries.md
       - Objects: reference/objects.md
       - Errors: reference/errors.md

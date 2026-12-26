@@ -48,8 +48,8 @@ short sentences.
 
 ## Code
 - `dspace/_http.py`: requests, login, CSRF token, pages and errors. Everything goes through it.
-- `dspace/content.py`, `discovery.py`, `registries.py` and `access.py`: one mixin for each area of the contract. `DSpaceClient` joins
-  them. A new area gets a new module.
+- `dspace/content.py`, `discovery.py`, `registries.py`, `access.py`, `submission.py`, `workflow.py`, `relations.py` and
+  `vocabularies.py`: one mixin for each area of the contract. `DSpaceClient` joins them. A new area gets a new module.
 - `dspace/_browser.py`: the login in a browser window. It is the only place that uses Playwright, which is optional.
 - `dspace/dspace_objects.py`: the pydantic models. A property that some server leaves out or sends as null is optional.
 
@@ -69,7 +69,8 @@ poetry run python scripts/check_licenses.py
 ```
 - Work on a branch, and open a pull request with the milestone of its version. The maintainer reviews and merges it.
 - A new dependency needs a license compatible with MIT, and a good reason: the library should stay light.
-- Don't change the version number, create a release or publish to PyPI. The maintainer decides when.
+- The pull request with the main part of a version also sets its number in `pyproject.toml`. Don't create a release or
+  publish to PyPI: the maintainer decides when.
 
 ## Skills
 Step-by-step instructions for agents are in `.claude/skills`:
