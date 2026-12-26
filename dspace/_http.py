@@ -6,6 +6,7 @@ import time
 import urllib.parse
 from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version
 from pathlib import Path
@@ -58,26 +59,22 @@ class DSpaceHttp:
     """Requests, login and the other things that every group of endpoints needs."""
 
     def __init__(self, server: str, refresh_token_time: int = 5, timeout: float = 60):
-        """Connect to a server.
-
-        server is the address of the REST API, such as ``https://demo.dspace.org/server/``. The login is renewed when it
-        has less than refresh_token_time minutes left, and a request can take up to timeout seconds.
-
-        Raises DSpaceAddressError when there is something else at the address.
-        """
         # urljoin drops the last path segment ("server") when there is no trailing slash
         self.__base_url = server.rstrip("/") + "/"
         self.__client = Client(headers={"User-Agent": _user_agent()}, timeout=timeout)
         self.__error = None
         self.__refresh_token_time = refresh_token_time
+        self.__acting_as = ContextVar("acting_as", default=None)
+
+    def _connect(self):
         try:
-            self.api_info = self.__connect()
+            self.api_info = self.__find_api()
         except BaseException:
             # Nobody gets the client, so nobody else can close it
             self.close()
             raise
 
-    def __connect(self) -> DSpaceApiObject:
+    def __find_api(self) -> DSpaceApiObject:
         address = self._url("api")
         try:
             response = self._request("GET", "api")
@@ -91,12 +88,6 @@ class DSpaceHttp:
             return DSpaceApiObject(**response.json())
         except (ValueError, TypeError) as error:
             raise DSpaceAddressError(f"What is at {address} is not a DSpace REST API") from error
-
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(self, *args):
-        self.close()
 
     def close(self):
         """Close the connections to the server. Leaving a ``with`` block does the same."""
@@ -163,13 +154,14 @@ class DSpaceHttp:
     def acting_as(self, user: Ref) -> Iterator[Self]:
         """Do what is inside the ``with`` block as another user.
 
-        Only administrators can, and only on servers that allow it (``webui.user.assumelogin``).
+        Only administrators can, and only on servers that allow it (``webui.user.assumelogin``). What other threads or
+        tasks do with the client at the same time stays as it was.
         """
-        self.__client.headers["X-On-Behalf-Of"] = ref_id(user)
+        before = self.__acting_as.set(ref_id(user))
         try:
             yield self
         finally:
-            self.__client.headers.pop("X-On-Behalf-Of", None)
+            self.__acting_as.reset(before)
 
     def logout(self):
         """End the session. DSpace ends every other session of the same user too."""
@@ -240,16 +232,23 @@ class DSpaceHttp:
         self._refresh_token()
         if method != "GET":
             self._ensure_xsrf_token()
-        response = self.__client.request(method, self._url(path), **kwargs)
+        response = self.__client.request(method, self._url(path), **self.__as_user(kwargs))
         self._check_response(response)
         return response
+
+    def __as_user(self, options: dict[str, Any]) -> dict[str, Any]:
+        """The options of a request, with the user of ``acting_as``."""
+        user = self.__acting_as.get()
+        if user is None:
+            return options
+        return {**options, "headers": {**(options.get("headers") or {}), "X-On-Behalf-Of": user}}
 
     @contextmanager
     def _stream(self, path: str) -> Iterator[Response]:
         """Open a file on the server without reading it all."""
         self._refresh_token()
         # The server can send the reader to where the files are stored. The login token doesn't go along to another site
-        with self.__client.stream("GET", self._url(path), follow_redirects=True) as response:
+        with self.__client.stream("GET", self._url(path), **self.__as_user({"follow_redirects": True})) as response:
             if response.status_code >= 400:
                 response.read()
             self._check_response(response)
@@ -298,7 +297,10 @@ class DSpaceHttp:
         )
 
     def get_by_link(self, object_type: type[T], link: Link) -> T:
-        """Follow a link of an object, for example ``client.get_by_link(DSpaceBundle, bitstream.links["bundle"])``."""
+        """Follow a link of an object.
+
+        For example ``client.get_by_link(DSpaceBundle, bitstream.links["bundle"])``.
+        """
         return self._get(object_type, link.href)
 
     def iterate(self, page: DSpaceResponsePage | SearchResults) -> Iterator[Any]:
@@ -307,7 +309,8 @@ class DSpaceHttp:
         For example ``for item in client.iterate(client.get_items(size=100))``.
         """
         while True:
-            yield from page.objects
+            for obj in page.objects:  # noqa: UP028 (async code, which is made from this, has no yield from)
+                yield obj
             following = page.links.get("next")
             if following is None:
                 return

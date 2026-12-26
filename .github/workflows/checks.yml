@@ -41,6 +41,7 @@ jobs:
       - run: poetry env use ${{ matrix.python-version }}
       - run: poetry install --all-extras
       - run: poetry run pytest
+      - run: poetry run pytest --async
 
   licenses:
     runs-on: ubuntu-latest
@@ -97,8 +98,18 @@ jobs:
             sleep 5
           done
           exit 1
-      - run: poetry run pytest -m server
+      - run: poetry run pytest -m server --requests "$RUNNER_TEMP/requests"
+      - run: poetry run pytest -m server --async
       # The runner has Chrome
       - run: poetry run pytest -m browser
+      - run: poetry run pytest -m browser --async
+      - name: Compare the tests with the contract
+        if: matrix.dspace-version == '10'
+        # This one also fails when the first command of a pipe does
+        shell: bash
+        run: |
+          git clone --quiet --no-checkout https://github.com/DSpace/RestContract "$RUNNER_TEMP/contract"
+          poetry run python scripts/check_coverage.py "$RUNNER_TEMP/contract" "$RUNNER_TEMP/requests" |
+            tee --append "$GITHUB_STEP_SUMMARY"
       - run: docker compose logs dspace
         if: failure()

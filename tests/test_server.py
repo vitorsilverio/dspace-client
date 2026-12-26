@@ -20,6 +20,7 @@ from dspace import DSpaceBitstreamFormat
 from dspace import DSpaceClient
 from dspace import DSpaceCollection
 from dspace import DSpaceCommunity
+from dspace import DSpaceEPerson
 from dspace import DSpaceItem
 from dspace import EndpointGroup
 from dspace import Feature
@@ -132,6 +133,9 @@ def test_item_template(client, community):
     template = client.create_item_template(collection, {"dc.type": "Thesis"})
     assert client.get_collection_item_template(collection).uuid == template.uuid
     assert template.metadata["dc.type"][0].value == "Thesis"
+    change = MetadataPatch(op=PatchOperation.ADD, path="/metadata/dc.publisher", value=[{"value": "Press"}])
+    client.update_item_template(template, [change])
+    assert client.get_item_template(template).metadata["dc.publisher"][0].value == "Press"
     client.delete_item_template(template)
     assert client.get_collection_item_template(collection) is None
 
@@ -299,6 +303,30 @@ def test_search(client, item, community, collection):
     assert [v.label for v in client.get_facet_values("author", prefix="roe", scope=community).values] == ["Roe, Ann"]
 
 
+def test_lists(client, item, community, collection, person, group):
+    def found(obj, page):
+        return obj.uuid in [other.uuid for other in client.iterate(page)]
+
+    assert found(item, client.get_items(size=100))
+    assert found(collection, client.get_collections(size=100))
+    assert found(person, client.get_epeople(size=100))
+    assert found(group, client.get_eperson_groups(size=100))
+    assert client.get_group(group).name == group.name
+    assert client.get_metadata_fields().page.totalElements > 100
+    if dspace_version(client) >= 10:
+        # The custom address can be the uuid too
+        assert client.find_item_by_custom_url(item.uuid).uuid == item.uuid
+
+    def may_submit(**limits):
+        return found(collection, client.find_authorized_collections(CollectionAction.SUBMIT, **limits, size=100))
+
+    # These come from the search index
+    wait_for(may_submit)
+    assert may_submit(community=community)
+    assert not may_submit(entity_type="Publication")
+    assert not may_submit(community=community, entity_type="Publication")
+
+
 def test_find_by_identifier(client, item, community):
     assert isinstance(client.find_by_identifier(item.handle), DSpaceItem)
     assert isinstance(client.find_by_identifier(community.handle), DSpaceCommunity)
@@ -386,6 +414,8 @@ def test_passwords(client, person):
         other.login(person.email, "Second-password-2")
         assert other.get_current_user().uuid == person.uuid
         assert other.is_authorized("administratorOf") is False
+        other.logout()
+        assert other.get_current_user() is None
 
 
 def test_groups(client, person, group):
@@ -427,7 +457,9 @@ def test_roles(client, community, collection):
         assert client.get_collection_role(collection, role).uuid == created.uuid
         assert client.get_group_object(created).uuid == collection.uuid
         assert client.delete_group(collection, role) is True
-    assert client.get_collection_role(collection, EndpointGroup.ITEMREAD).name == "Anonymous"
+    for role in [EndpointGroup.ITEMREAD, EndpointGroup.BITSTREAMREAD]:
+        assert client.get_collection_role(collection, role).name == "Anonymous"
+    assert client.get_collection_role(collection, EndpointGroup.WORKFLOW_EDITOR) is None
 
 
 def test_permissions(client, item, person, group):
@@ -469,11 +501,14 @@ def test_authorizations(client, item, person):
     found = client.get_authorizations(item, client.get_current_user(), "withdrawItem").objects[0]
     same = client.get_authorization(found.id)
     assert client.get_by_link(Feature, same.links["feature"]).id == "withdrawItem"
+    assert client.get_by_link(DSpaceEPerson, same.links["eperson"]).email == "admin@example.org"
+    assert client.get_by_link(DSpaceItem, same.links["object"]).uuid == item.uuid
 
     both = client.get_authorizations_of_objects([item], client.get_current_user(), ["withdrawItem", "canDelete"])
     assert len(both.objects) == 2
     assert client.get_feature("withdrawItem").resourcetypes == ["core.item"]
-    assert "withdrawItem" in [feature.id for feature in client.iterate(client.get_features("core.item"))]
+    for features in client.get_features("core.item"), client.get_features():
+        assert "withdrawItem" in [feature.id for feature in client.iterate(features)]
 
 
 def test_acting_as_another_user(client, person):

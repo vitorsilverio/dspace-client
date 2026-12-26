@@ -31,5 +31,7 @@ When the branch is new, also add the version to the `server` job in `.github/wor
 `tests/docker/docker-compose.yml`, and update the versions in the README.
 
 ## 4. Record it
-Put the new branch and commit in `.github/rest-contract`, in the same pull request as the changes. Say in it what each
+Put the new branch and commit in `.github/rest-contract`, in the same pull request as the changes. The checks then say
+which operations of the new contract no test calls: test them, or put them in `.github/contract-coverage.toml` with the
+reason. Say in it what each
 change was and what you did about it, and close the issue with `Closes #<number>`.

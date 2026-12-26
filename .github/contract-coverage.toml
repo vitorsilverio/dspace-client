@@ -1,0 +1,61 @@
+# The operations of the REST Contract that no test calls on a real server, and why. scripts/check_coverage.py compares
+# this with the tests of DSpace 10, so an operation has to leave the list when there is a test for it.
+
+[[left-out]]
+reason = "Not covered yet"
+operations = [
+    "GET /api/config/bulkaccessconditionoptions",
+    "GET /api/config/submissioncoarnotifyconfigs",
+    "GET /api/config/submissiondefinitions/{}/collections",
+    "GET /api/config/submissiondefinitions/{}/sections",
+    "GET /api/core/entitytypes/{}/relationshiptypes",
+    "GET /api/core/items/{}/templateItemOf",
+    "GET /api/eperson/profiles/{}/eperson",
+    "GET /api/pid/identifiers/search/findByItem",
+    "GET /api/submission/workspaceitems/{}/submissionDefinition",
+    "GET /api/tools/itemrequests/{}/bitstream",
+    "GET /api/tools/itemrequests/{}/item",
+    "GET /api/versioning/versionhistories/{}",
+    "GET /api/workflow/pooltasks/{}/action",
+    "GET /api/workflow/workflowitems/{}/submissionDefinition",
+    "GET /signposting/linksets/{}",
+]
+
+[[left-out]]
+reason = "Only the offline tests call it, because it needs another service or an older server"
+operations = [
+    "GET /api/integration/externalsources/{}/entries",
+    "GET /api/integration/externalsources/{}/entryValues/{}",
+    "PATCH /api/eperson/registrations/{}",
+    "POST /api/eperson/epersons/{}",
+    "GET /api/security/csrf",
+]
+
+[[left-out]]
+reason = "Servers have it at another address, which the library uses"
+operations = [
+    "GET /api/ldn/inbox",
+    "GET /api/ldn/ldnmessages",
+    "GET /api/ldn/ldnmessages/{}",
+    "POST /api/ldn/ldnmessages/{}/enqueueretry",
+    "POST /api/identifiers",
+    "GET /api/workflow/workflowitems/search/findByUser",
+    "PUT /api/core/communities/{}/logo",
+    "DELETE /api/core/communities/{}/logo",
+    "GET /api/submission/vocabularies/SolrAuthorAuthority/entries",
+]
+
+[[left-out]]
+reason = "DSpace 10 doesn't have it"
+operations = [
+    "GET /api/config/submissionaccessoptions",
+    "GET /api/core/collections/{}/defaultAccessConditions",
+    "GET /api/eperson/profiles",
+    "GET /api/integration/metadata-suggestions",
+    "GET /api/integration/metadata-suggestions/{}",
+    "GET /api/integration/metadata-suggestions/{}/entries",
+    "GET /api/integration/metadata-suggestions/{}/entryValueDifferences/{}",
+    "GET /api/integration/metadata-suggestions/{}/entryValues/{}",
+    "GET /api/integration/qualityassuranceevents/search/findByCurrentUser",
+    "GET /api/submission/duplicates",
+]

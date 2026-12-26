@@ -1,6 +1,7 @@
 """Users, groups, permissions and the login through a browser. test_server.py checks the same on a real DSpace."""
 
 import json
+import threading
 
 import pytest
 from conftest import DSO
@@ -13,6 +14,7 @@ from dspace import DSpaceObject
 from dspace import PolicyAction
 from dspace import Registration
 from dspace import _browser
+from dspace.dspace_client import DSpaceClient as OrdinaryClient
 
 API = "/server/api"
 PERSON = {**DSO, "canLogIn": True, "email": "someone@example.org", "requireCertificate": False, "type": "eperson"}
@@ -38,6 +40,19 @@ def test_acting_as_another_user_ends_with_the_block(server, logged_in):
     assert server.last["headers"]["X-On-Behalf-Of"] == "someone"
     logged_in.get_items()
     assert "X-On-Behalf-Of" not in server.last["headers"]
+
+
+def test_acting_as_does_not_change_other_threads(server):
+    with OrdinaryClient(server.url) as client, client.acting_as("someone"):
+        thread = threading.Thread(target=client.get_items)
+        thread.start()
+        thread.join()
+        assert "X-On-Behalf-Of" not in server.last["headers"]
+        with client.acting_as("another"):
+            client.get_items()
+            assert server.last["headers"]["X-On-Behalf-Of"] == "another"
+        client.get_items()
+        assert server.last["headers"]["X-On-Behalf-Of"] == "someone"
 
 
 def test_new_user(server, logged_in):

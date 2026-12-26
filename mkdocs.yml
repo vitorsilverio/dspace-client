@@ -45,6 +45,7 @@ nav:
   - Guide: guide.md
   - Reference:
       - Client and login: reference/client.md
+      - Async client: reference/async_client.md
       - Communities, collections, items and files: reference/content.md
       - Search and browse: reference/discovery.md
       - Users, groups and permissions: reference/access.md

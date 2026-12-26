@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from dspace import DSpaceClient
+from dspace import AsyncDSpaceClient
+from dspace.dspace_client import DSpaceClient
 
 ROOT = Path(__file__).parent.parent
 PAGES = ["README.md", "docs/guide.md"]
@@ -27,8 +28,8 @@ def examples(page: str) -> str:
 
 @pytest.mark.parametrize("page", PAGES)
 def test_mentions_only_methods_that_exist(page):
-    methods = set(re.findall(r"(?<![\w-])client\.(\w+)", (ROOT / page).read_text(encoding="utf-8")))
-    client_attributes = {*dir(DSpaceClient), "api_info"}
+    methods = set(re.findall(r"(?<![\w-])(?:async_)?client\.(\w+)", (ROOT / page).read_text(encoding="utf-8")))
+    client_attributes = {*dir(AsyncDSpaceClient), "api_info"}
     assert methods
     assert methods <= client_attributes
 
