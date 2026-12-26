@@ -122,6 +122,8 @@ Besides a path, `upload_bitstream` takes bytes or an open file. To download, giv
 ```python
 client.download_bitstream(file, "copy.pdf")
 ```
+`download_bitstream` can also tell its progress, be cancelled, and refuse to replace a file that is there already.
+
 To find the files of an item:
 ```python
 for bundle in client.iterate(client.get_item_bundles(item)):
@@ -412,8 +414,9 @@ try:
 except DSpaceApiError as error:
     print(error.dspace_error.status, error.dspace_error.message)
 ```
-A wrong password raises `DSpaceAuthenticationError`, and a login that ran out raises `DSpaceSessionExpiredError`. When the
-server can't be reached or takes too long, the exceptions come from [httpx](https://www.python-httpx.org/exceptions/).
+A wrong password raises `DSpaceAuthenticationError`, and a login that ran out raises `DSpaceSessionExpiredError`.
+`DSpaceClient` raises `DSpaceAddressError` when the address is not the one of a DSpace REST API. When the server can't be
+reached or takes too long, the exceptions come from [httpx](https://www.python-httpx.org/exceptions/).
 `DSpaceClient(address, timeout=300)` waits longer than the usual 60 seconds.
 
 Deleting a community deletes everything in it, and users and groups are deleted one by one:

@@ -180,7 +180,10 @@ def test_usage(client, item):
         visitor.record_search("light", visitor.search("light"), scope=None)
     reports = client.get_usage_reports(item).objects
     assert UsageReportType.TOTAL_DOWNLOADS in [report.reportType for report in reports]
-    views = wait_for(lambda: client.get_usage_report(item, UsageReportType.TOTAL_VISITS).points[0].values["views"])
+    # The statistics only show what is new every ten seconds
+    views = wait_for(
+        lambda: client.get_usage_report(item, UsageReportType.TOTAL_VISITS).points[0].values["views"], seconds=30
+    )
     assert views == 1
     assert client.get_usage_reports(client.get_sites().objects[0]).objects
 
