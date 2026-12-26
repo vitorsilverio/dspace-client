@@ -52,8 +52,9 @@ def test_login_and_read_as_administrator():
 
 def test_search_and_browse(demo):
     results = demo.search(dso_type="item", size=5)
-    print(results.page)
-    item = results.hits[0].object
+    print(results.page, [hit.object.handle for hit in results.hits])
+    # Anyone can change the demo, so the first item may not have a handle
+    item = next(hit.object for hit in results.hits if hit.object.handle)
     assert demo.get_item(item.uuid).handle == item.handle
     assert demo.find_by_identifier(item.handle).uuid == item.uuid
     assert demo.get_item_owning_collection(item).name
