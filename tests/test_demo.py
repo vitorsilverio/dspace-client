@@ -72,10 +72,9 @@ def test_what_anyone_may_do(demo):
     assert demo.is_authorized("administratorOf", community) is False
 
 
-def test_versions_relationships_and_vocabularies(demo):
+def test_versions_and_relationships(demo):
     assert demo.get_entity_types(size=5).objects
     assert demo.get_relationship_types("Publication", size=5).objects
-    assert demo.get_vocabularies(size=5).objects
     item = demo.search(dso_type="item", size=1).hits[0].object
     assert demo.get_item_relationships(item).page.totalElements >= 0
     version = demo.get_item_version(item)
@@ -93,3 +92,4 @@ def test_submission_settings():
         assert client.get_submissions(size=2).page.totalElements >= 0
         assert client.get_workflow_items(size=2).page.totalElements >= 0
         assert client.get_external_sources(size=5).objects
+        assert client.get_vocabularies(size=5).objects

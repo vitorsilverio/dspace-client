@@ -20,7 +20,7 @@ class VocabulariesMixin(DSpaceHttp):
     # Vocabularies
 
     def get_vocabularies(self, page: int = 0, size: int = 20) -> DSpaceResponsePage:
-        """Every list of values that the server has."""
+        """Every list of values that the server has. Needs a login."""
         return self._get_page(VOCABULARIES, page, size)
 
     def get_vocabulary(self, name: Ref) -> Vocabulary:
@@ -28,7 +28,7 @@ class VocabulariesMixin(DSpaceHttp):
         return self._get(Vocabulary, f"{VOCABULARIES}/{ref_id(name)}")
 
     def find_vocabulary(self, field: str, collection: Ref) -> Vocabulary | None:
-        """The vocabulary for a metadata field in the submissions to a collection, or None."""
+        """The vocabulary for a metadata field in the submissions to a collection, or None. Needs a login."""
         path = f"{VOCABULARIES}/search/byMetadataAndCollection"
         return self._get_optional(Vocabulary, path, metadata=field, collection=ref_id(collection))
 
