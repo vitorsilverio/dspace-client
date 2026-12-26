@@ -70,3 +70,33 @@ jobs:
           "$RUNNER_TEMP/venv/bin/pip" install dist/*.whl
           cd "$RUNNER_TEMP"
           venv/bin/python -c "from dspace.dspace_client import _user_agent; ua = _user_agent(); print(ua); assert 'not installed' not in ua"
+
+  server:
+    # Creates, changes and deletes content on a real DSpace of each version, in a container that is thrown away
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        dspace-version: ["7", "8", "9", "10"]
+    env:
+      DSPACE_VERSION: dspace-${{ matrix.dspace-version }}_x
+      COMPOSE_FILE: tests/docker/docker-compose.yml
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up --detach --quiet-pull
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - run: pipx install "poetry==$POETRY_VERSION"
+      - run: poetry env use 3.15
+      - run: poetry install
+      - run: |
+          for attempt in $(seq 60); do
+            curl --silent --fail --output /dev/null http://localhost:8080/server/api && exit
+            sleep 5
+          done
+          exit 1
+      - run: poetry run pytest -m server
+      - run: docker compose logs dspace
+        if: failure()

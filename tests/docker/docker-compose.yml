@@ -1,0 +1,36 @@
+# A disposable DSpace for the integration tests, trimmed from DSpace's own docker-compose.yml.
+# See "Development" in the README.
+name: dspace-client-tests
+
+services:
+  dspace:
+    image: dspace/dspace:${DSPACE_VERSION:-dspace-10_x}
+    environment:
+      # DSpace reads __P__ as "." in the names of its settings
+      db__P__url: jdbc:postgresql://db:5432/dspace
+      solr__P__server: http://solr:8983/solr
+    depends_on:
+      db:
+        condition: service_healthy
+    ports: ["127.0.0.1:${DSPACE_PORT:-8080}:8080"]
+    entrypoint: ["/bin/bash", "/start-dspace.sh"]
+    volumes: ["./start-dspace.sh:/start-dspace.sh:ro"]
+
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: dspace
+      POSTGRES_USER: dspace
+      POSTGRES_PASSWORD: dspace
+    volumes: ["./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dspace"]
+      interval: 2s
+      retries: 30
+
+  solr:
+    image: dspace/dspace-solr:${DSPACE_VERSION:-dspace-10_x}
+    working_dir: /var/solr/data
+    user: root
+    entrypoint: ["/bin/bash", "/start-solr.sh"]
+    volumes: ["./start-solr.sh:/start-solr.sh:ro"]

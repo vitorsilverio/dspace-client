@@ -1,0 +1,439 @@
+"""Communities, collections, items and their files."""
+
+import json
+import mimetypes
+from enum import StrEnum
+from pathlib import Path
+from typing import BinaryIO
+
+from dspace._http import DSpaceHttp
+from dspace._http import MetadataInput
+from dspace._http import Ref
+from dspace._http import T
+from dspace._http import metadata_json
+from dspace._http import new_object_json
+from dspace._http import ref_id
+from dspace.dspace_objects import AccessStatus
+from dspace.dspace_objects import DSpaceBitstream
+from dspace.dspace_objects import DSpaceBitstreamFormat
+from dspace.dspace_objects import DSpaceBundle
+from dspace.dspace_objects import DSpaceCollection
+from dspace.dspace_objects import DSpaceCommunity
+from dspace.dspace_objects import DSpaceEPerson
+from dspace.dspace_objects import DSpaceItem
+from dspace.dspace_objects import DSpaceItemTemplate
+from dspace.dspace_objects import DSpaceResponsePage
+from dspace.dspace_objects import DSpaceSite
+from dspace.dspace_objects import Identifier
+from dspace.dspace_objects import License
+from dspace.dspace_objects import MetadataPatch
+from dspace.dspace_objects import PatchOperation
+from dspace.exceptions import DSpaceApiError
+
+COMMUNITIES = "api/core/communities"
+COLLECTIONS = "api/core/collections"
+ITEMS = "api/core/items"
+BUNDLES = "api/core/bundles"
+BITSTREAMS = "api/core/bitstreams"
+
+# A file to upload: its path, its content, or a file open in binary mode
+FileInput = str | Path | bytes | BinaryIO
+
+
+class CommunityAction(StrEnum):
+    """What the current user may do in a community."""
+
+    ADMIN = "Admin"
+    EDIT = "Edit"
+    # Create communities or collections in it
+    ADD = "Add"
+
+
+class CollectionAction(StrEnum):
+    """What the current user may do in a collection."""
+
+    ADMIN = "Admin"
+    EDIT = "Edit"
+    SUBMIT = "Submit"
+
+
+class ContentMixin(DSpaceHttp):
+    # Sites
+
+    def get_sites(self, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        return self._get_page("api/core/sites", page, size)
+
+    def update_site_metadata(self, site: Ref, metadata_patches: list[MetadataPatch]) -> DSpaceSite:
+        return self._patch(DSpaceSite, f"api/core/sites/{ref_id(site)}", metadata_patches)
+
+    # Communities
+
+    def get_communities(self, page: int = 0, size: int = 20, sort: str | None = None) -> DSpaceResponsePage:
+        return self._get_page(COMMUNITIES, page, size, sort)
+
+    def get_top_communities(self, page: int = 0, size: int = 20, sort: str | None = None) -> DSpaceResponsePage:
+        """The communities that are not inside another one."""
+        return self._get_page(f"{COMMUNITIES}/search/top", page, size, sort)
+
+    def find_authorized_communities(
+        self, action: CommunityAction, query: str | None = None, page: int = 0, size: int = 20
+    ) -> DSpaceResponsePage:
+        """The communities where the current user may do something, optionally with a text in their metadata."""
+        return self._get_page(f"{COMMUNITIES}/search/find{action}Authorized", page, size, query=query)
+
+    def get_community(self, community: Ref) -> DSpaceCommunity:
+        return self._get(DSpaceCommunity, f"{COMMUNITIES}/{ref_id(community)}")
+
+    def get_subcommunities(self, community: Ref, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        return self._get_page(f"{COMMUNITIES}/{ref_id(community)}/subcommunities", page, size)
+
+    def get_community_collections(self, community: Ref, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        return self._get_page(f"{COMMUNITIES}/{ref_id(community)}/collections", page, size)
+
+    def get_community_parent(self, community: Ref) -> DSpaceCommunity | None:
+        return self._get_optional(DSpaceCommunity, f"{COMMUNITIES}/{ref_id(community)}/parentCommunity")
+
+    def create_community(self, metadata: MetadataInput, parent: Ref | None = None) -> DSpaceCommunity:
+        """Create a community, at the top or inside another one.
+
+        For example ``client.create_community({"dc.title": "Theses"})``.
+        """
+        parent_id = None if parent is None else ref_id(parent)
+        return self._post(DSpaceCommunity, COMMUNITIES, new_object_json(metadata), parent=parent_id)
+
+    def replace_community_metadata(self, community: Ref, metadata: MetadataInput) -> DSpaceCommunity:
+        """Set the whole metadata. Fields that are left out are removed."""
+        return self.__replace_metadata(DSpaceCommunity, COMMUNITIES, community, metadata)
+
+    def update_community_metadata(self, community: Ref, metadata_patches: list[MetadataPatch]) -> DSpaceCommunity:
+        return self._patch(DSpaceCommunity, f"{COMMUNITIES}/{ref_id(community)}", metadata_patches)
+
+    def delete_community(self, community: Ref):
+        """Delete a community with everything in it."""
+        self._request("DELETE", f"{COMMUNITIES}/{ref_id(community)}")
+
+    def get_community_logo(self, community: Ref) -> DSpaceBitstream | None:
+        return self._get_optional(DSpaceBitstream, f"{COMMUNITIES}/{ref_id(community)}/logo")
+
+    def set_community_logo(self, community: Ref, file: FileInput, name: str | None = None) -> DSpaceBitstream:
+        """Upload a logo. If there is already one, delete it first with ``delete_bitstream``."""
+        return self.__upload(f"{COMMUNITIES}/{ref_id(community)}/logo", file, name)
+
+    # Collections
+
+    def get_collections(self, page: int = 0, size: int = 20, sort: str | None = None) -> DSpaceResponsePage:
+        return self._get_page(COLLECTIONS, page, size, sort)
+
+    def find_authorized_collections(
+        self,
+        action: CollectionAction,
+        query: str | None = None,
+        page: int = 0,
+        size: int = 20,
+        community: Ref | None = None,
+        entity_type: str | None = None,
+    ) -> DSpaceResponsePage:
+        """The collections where the current user may do something, optionally with a text in their metadata.
+
+        For SUBMIT they can also be limited to the ones directly in a community, or to an entity type.
+        """
+        if action != CollectionAction.SUBMIT and (community is not None or entity_type is not None):
+            raise ValueError("community and entity_type only work with CollectionAction.SUBMIT")
+        limits = ("Community" if community is not None else "", "EntityType" if entity_type is not None else "")
+        by = f"By{'And'.join(filter(None, limits))}" if any(limits) else ""
+        return self._get_page(
+            f"{COLLECTIONS}/search/find{action}Authorized{by}",
+            page,
+            size,
+            query=query,
+            uuid=None if community is None else ref_id(community),
+            entityType=entity_type,
+        )
+
+    def get_collection(self, collection: Ref) -> DSpaceCollection:
+        return self._get(DSpaceCollection, f"{COLLECTIONS}/{ref_id(collection)}")
+
+    def get_collection_parent(self, collection: Ref) -> DSpaceCommunity | None:
+        return self._get_optional(DSpaceCommunity, f"{COLLECTIONS}/{ref_id(collection)}/parentCommunity")
+
+    def get_collection_mapped_items(self, collection: Ref, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        """The items that appear in this collection but belong to another one."""
+        return self._get_page(f"{COLLECTIONS}/{ref_id(collection)}/mappedItems", page, size)
+
+    def get_collection_license(self, collection: Ref) -> License:
+        return self._get(License, f"{COLLECTIONS}/{ref_id(collection)}/license")
+
+    def create_collection(self, metadata: MetadataInput, community: Ref) -> DSpaceCollection:
+        return self._post(DSpaceCollection, COLLECTIONS, new_object_json(metadata), parent=ref_id(community))
+
+    def replace_collection_metadata(self, collection: Ref, metadata: MetadataInput) -> DSpaceCollection:
+        """Set the whole metadata. Fields that are left out are removed."""
+        return self.__replace_metadata(DSpaceCollection, COLLECTIONS, collection, metadata)
+
+    def update_collection_metadata(self, collection: Ref, metadata_patches: list[MetadataPatch]) -> DSpaceCollection:
+        return self._patch(DSpaceCollection, f"{COLLECTIONS}/{ref_id(collection)}", metadata_patches)
+
+    def delete_collection(self, collection: Ref):
+        """Delete a collection with the items that belong to it."""
+        self._request("DELETE", f"{COLLECTIONS}/{ref_id(collection)}")
+
+    def get_collection_logo(self, collection: Ref) -> DSpaceBitstream | None:
+        return self._get_optional(DSpaceBitstream, f"{COLLECTIONS}/{ref_id(collection)}/logo")
+
+    def set_collection_logo(self, collection: Ref, file: FileInput, name: str | None = None) -> DSpaceBitstream:
+        """Upload a logo. If there is already one, delete it first with ``delete_bitstream``."""
+        return self.__upload(f"{COLLECTIONS}/{ref_id(collection)}/logo", file, name)
+
+    # Item templates: the metadata that every new item of a collection starts with
+
+    def get_collection_item_template(self, collection: Ref) -> DSpaceItemTemplate | None:
+        try:
+            return self._get(DSpaceItemTemplate, f"{COLLECTIONS}/{ref_id(collection)}/itemtemplate")
+        except DSpaceApiError as error:
+            if error.dspace_error.status != 404:
+                raise
+            # The same answer as for a collection that does not exist, so make sure that this one does
+            self.get_collection(collection)
+            return None
+
+    def get_item_template(self, uuid: Ref) -> DSpaceItemTemplate:
+        return self._get(DSpaceItemTemplate, f"api/core/itemtemplates/{ref_id(uuid)}")
+
+    def create_item_template(self, collection: Ref, metadata: MetadataInput | None = None) -> DSpaceItemTemplate:
+        body = {"metadata": metadata_json(metadata)} if metadata else {}
+        return self._post(DSpaceItemTemplate, f"{COLLECTIONS}/{ref_id(collection)}/itemtemplate", body)
+
+    def update_item_template(self, item_template: Ref, metadata_patches: list[MetadataPatch]) -> DSpaceItemTemplate:
+        return self._patch(DSpaceItemTemplate, f"api/core/itemtemplates/{ref_id(item_template)}", metadata_patches)
+
+    def delete_item_template(self, uuid: Ref):
+        self._request("DELETE", f"api/core/itemtemplates/{ref_id(uuid)}")
+
+    # Items
+
+    def get_items(self, page: int = 0, size: int = 20, sort: str | None = None) -> DSpaceResponsePage:
+        """Every item, which only administrators can list. Others can use ``search`` or ``get_browse_items``."""
+        return self._get_page(ITEMS, page, size, sort)
+
+    def find_editable_items(self, query: str | None = None, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        """The items that the current user may edit, optionally with a text in their metadata."""
+        return self._get_page(f"{ITEMS}/search/findEditAuthorized", page, size, query=query)
+
+    def find_item_by_custom_url(self, custom_url: str) -> DSpaceItem:
+        return self._get(DSpaceItem, f"{ITEMS}/search/findByCustomURL", q=custom_url)
+
+    def get_item(self, item: Ref) -> DSpaceItem:
+        return self._get(DSpaceItem, f"{ITEMS}/{ref_id(item)}")
+
+    def create_item(self, metadata: MetadataInput, collection: Ref, discoverable: bool = True) -> DSpaceItem:
+        """Create an item that is already archived, without a submission. Only administrators can do it."""
+        body = new_object_json(metadata, inArchive=True, discoverable=discoverable, withdrawn=False, type="item")
+        return self._post(DSpaceItem, ITEMS, body, owningCollection=ref_id(collection))
+
+    def replace_item_metadata(self, item: Ref, metadata: MetadataInput) -> DSpaceItem:
+        """Set the whole metadata. Fields that are left out are removed."""
+        return self.__replace_metadata(DSpaceItem, ITEMS, item, metadata)
+
+    def update_item_metadata(self, item: Ref, metadata_patches: list[MetadataPatch]) -> DSpaceItem:
+        return self._patch(DSpaceItem, f"{ITEMS}/{ref_id(item)}", metadata_patches)
+
+    def withdraw_item(self, item: Ref) -> DSpaceItem:
+        """Take an item out of the repository without deleting it."""
+        return self.__set_item_property(item, "withdrawn", True)
+
+    def reinstate_item(self, item: Ref) -> DSpaceItem:
+        """Bring back an item that was withdrawn."""
+        return self.__set_item_property(item, "withdrawn", False)
+
+    def set_item_discoverable(self, item: Ref, discoverable: bool) -> DSpaceItem:
+        """Show the item in searches and listings, or hide it from them."""
+        return self.__set_item_property(item, "discoverable", discoverable)
+
+    def __set_item_property(self, item: Ref, name: str, value: bool) -> DSpaceItem:
+        patch = MetadataPatch(op=PatchOperation.REPLACE, path=f"/{name}", value=value)
+        return self._patch(DSpaceItem, f"{ITEMS}/{ref_id(item)}", [patch])
+
+    def delete_item(self, item: Ref, copy_virtual_metadata: str | list[str] | None = None):
+        """Delete an item.
+
+        Metadata that related items take from this one is lost, unless copy_virtual_metadata says to copy it to
+        them: "all", "configured" or the ids of the relationship types.
+        """
+        params = {} if copy_virtual_metadata is None else {"copyVirtualMetadata": copy_virtual_metadata}
+        self._request("DELETE", f"{ITEMS}/{ref_id(item)}", params=params or None)
+
+    def get_item_owning_collection(self, item: Ref) -> DSpaceCollection | None:
+        return self._get_optional(DSpaceCollection, f"{ITEMS}/{ref_id(item)}/owningCollection")
+
+    def move_item(self, item: Ref, collection: Ref, inherit_policies: bool = False):
+        """Move an item to another collection, optionally taking the permissions of that collection."""
+        self._send_links(
+            "PUT",
+            f"{ITEMS}/{ref_id(item)}/owningCollection",
+            f"{COLLECTIONS}/{ref_id(collection)}",
+            inheritPolicies="true" if inherit_policies else None,
+        )
+
+    def get_item_mapped_collections(self, item: Ref, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        """The other collections where the item appears."""
+        return self._get_page(f"{ITEMS}/{ref_id(item)}/mappedCollections", page, size)
+
+    def map_item(self, item: Ref, *collections: Ref):
+        """Make the item appear in other collections too."""
+        targets = [f"{COLLECTIONS}/{ref_id(collection)}" for collection in collections]
+        self._send_links("POST", f"{ITEMS}/{ref_id(item)}/mappedCollections", *targets)
+
+    def unmap_item(self, item: Ref, collection: Ref):
+        self._request("DELETE", f"{ITEMS}/{ref_id(item)}/mappedCollections/{ref_id(collection)}")
+
+    def get_item_thumbnail(self, item: Ref) -> DSpaceBitstream | None:
+        return self._get_optional(DSpaceBitstream, f"{ITEMS}/{ref_id(item)}/thumbnail")
+
+    def get_item_access_status(self, item: Ref) -> AccessStatus:
+        return self._get(AccessStatus, f"{ITEMS}/{ref_id(item)}/accessStatus")
+
+    def get_item_identifiers(self, item: Ref) -> list[Identifier]:
+        """The handle, DOI and other identifiers of the item."""
+        answer = self._request("GET", f"{ITEMS}/{ref_id(item)}/identifiers").json()
+        return [Identifier(**identifier) for identifier in answer["identifiers"]]
+
+    def get_item_submitter(self, item: Ref) -> DSpaceEPerson | None:
+        """Who submitted the item, or None when the current user may not know. Needs DSpace 9 or later."""
+        return self._get_optional(DSpaceEPerson, f"{ITEMS}/{ref_id(item)}/submitter")
+
+    # Bundles: the groups of files of an item, such as ORIGINAL and THUMBNAIL
+
+    def get_item_bundles(self, item: Ref, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        return self._get_page(f"{ITEMS}/{ref_id(item)}/bundles", page, size)
+
+    def create_bundle(self, item: Ref, name: str = "ORIGINAL", metadata: MetadataInput | None = None) -> DSpaceBundle:
+        body = {"name": name, "metadata": metadata_json(metadata or {})}
+        return self._post(DSpaceBundle, f"{ITEMS}/{ref_id(item)}/bundles", body)
+
+    def get_bundle(self, bundle: Ref) -> DSpaceBundle:
+        return self._get(DSpaceBundle, f"{BUNDLES}/{ref_id(bundle)}")
+
+    def get_bundle_item(self, bundle: Ref) -> DSpaceItem | None:
+        return self._get_optional(DSpaceItem, f"{BUNDLES}/{ref_id(bundle)}/item")
+
+    def delete_bundle(self, bundle: Ref):
+        """Delete a bundle with the files in it."""
+        self._request("DELETE", f"{BUNDLES}/{ref_id(bundle)}")
+
+    def get_bundle_bitstreams(self, bundle: Ref, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        return self._get_page(f"{BUNDLES}/{ref_id(bundle)}/bitstreams", page, size)
+
+    def reorder_bundle_bitstream(self, bundle: Ref, from_position: int, to_position: int) -> DSpaceBundle:
+        """Move a file to another position in its bundle. The first position is 0."""
+        patch = MetadataPatch(
+            op=PatchOperation.MOVE,
+            from_field=f"/_links/bitstreams/{from_position}/href",
+            path=f"/_links/bitstreams/{to_position}/href",
+        )
+        return self._patch(DSpaceBundle, f"{BUNDLES}/{ref_id(bundle)}", [patch])
+
+    def get_primary_bitstream(self, bundle: Ref) -> DSpaceBitstream | None:
+        """The file that represents the bundle, if one was chosen."""
+        return self._get_optional(DSpaceBitstream, f"{BUNDLES}/{ref_id(bundle)}/primaryBitstream")
+
+    def set_primary_bitstream(self, bundle: Ref, bitstream: Ref):
+        method = "PUT" if self.get_primary_bitstream(bundle) else "POST"
+        path = f"{BUNDLES}/{ref_id(bundle)}/primaryBitstream"
+        self._send_links(method, path, f"{BITSTREAMS}/{ref_id(bitstream)}")
+
+    def unset_primary_bitstream(self, bundle: Ref):
+        """Leave the bundle without a primary file. The file itself stays."""
+        self._request("DELETE", f"{BUNDLES}/{ref_id(bundle)}/primaryBitstream")
+
+    # Bitstreams: the files
+
+    def upload_bitstream(
+        self, bundle: Ref, file: FileInput, name: str | None = None, metadata: MetadataInput | None = None
+    ) -> DSpaceBitstream:
+        """Upload a file to a bundle.
+
+        The name comes from the file when there is one, so it is only required for bytes.
+        """
+        return self.__upload(f"{BUNDLES}/{ref_id(bundle)}/bitstreams", file, name, metadata or {})
+
+    def get_bitstream(self, bitstream: Ref) -> DSpaceBitstream:
+        return self._get(DSpaceBitstream, f"{BITSTREAMS}/{ref_id(bitstream)}")
+
+    def find_bitstream(
+        self, handle: str, sequence: int | None = None, filename: str | None = None
+    ) -> DSpaceBitstream | None:
+        """Find a file by the handle of its item and its sequence number or name."""
+        path = f"{BITSTREAMS}/search/byItemHandle"
+        return self._get_optional(DSpaceBitstream, path, handle=handle, sequence=sequence, filename=filename)
+
+    def get_bitstream_content(self, bitstream: Ref) -> bytes:
+        """The content of a file, all in memory. For large files use ``download_bitstream``."""
+        with self._stream(f"{BITSTREAMS}/{ref_id(bitstream)}/content") as response:
+            return response.read()
+
+    def download_bitstream(self, bitstream: Ref, destination: str | Path) -> Path:
+        """Save a file to a path, or with its own name in a folder that exists."""
+        destination = Path(destination)
+        if destination.is_dir():
+            # The name comes from the server: keep only its last part, so it can't leave the folder
+            name = (self.get_bitstream(bitstream).name or "").replace("\\", "/").rsplit("/", 1)[-1]
+            destination /= name if name not in ("", ".", "..") else ref_id(bitstream)
+        with self._stream(f"{BITSTREAMS}/{ref_id(bitstream)}/content") as response, destination.open("wb") as file:
+            for chunk in response.iter_bytes():
+                file.write(chunk)
+        return destination
+
+    def update_bitstream_metadata(self, bitstream: Ref, metadata_patches: list[MetadataPatch]) -> DSpaceBitstream:
+        return self._patch(DSpaceBitstream, f"{BITSTREAMS}/{ref_id(bitstream)}", metadata_patches)
+
+    def get_bitstream_format(self, bitstream: Ref) -> DSpaceBitstreamFormat | None:
+        return self._get_optional(DSpaceBitstreamFormat, f"{BITSTREAMS}/{ref_id(bitstream)}/format")
+
+    def set_bitstream_format(self, bitstream: Ref, bitstream_format: Ref):
+        path = f"{BITSTREAMS}/{ref_id(bitstream)}/format"
+        self._send_links("PUT", path, f"api/core/bitstreamformats/{ref_id(bitstream_format)}")
+
+    def get_bitstream_bundle(self, bitstream: Ref) -> DSpaceBundle | None:
+        return self._get_optional(DSpaceBundle, f"{BITSTREAMS}/{ref_id(bitstream)}/bundle")
+
+    def move_bitstream(self, bitstream: Ref, bundle: Ref):
+        """Move a file to another bundle."""
+        self._send_links("PUT", f"{BITSTREAMS}/{ref_id(bitstream)}/bundle", f"{BUNDLES}/{ref_id(bundle)}")
+
+    def get_bitstream_thumbnail(self, bitstream: Ref) -> DSpaceBitstream | None:
+        return self._get_optional(DSpaceBitstream, f"{BITSTREAMS}/{ref_id(bitstream)}/thumbnail")
+
+    def get_bitstream_access_status(self, bitstream: Ref) -> AccessStatus:
+        """Who can open the file. Needs DSpace 9 or later."""
+        return self._get(AccessStatus, f"{BITSTREAMS}/{ref_id(bitstream)}/accessStatus")
+
+    def delete_bitstream(self, bitstream: Ref):
+        """Delete a file, or the logo of a community or collection."""
+        self._request("DELETE", f"{BITSTREAMS}/{ref_id(bitstream)}")
+
+    def delete_bitstreams(self, bitstreams: list[Ref]):
+        """Delete several files at once. Either all of them are deleted or none is."""
+        patches = [{"op": "remove", "path": f"/bitstreams/{ref_id(bitstream)}"} for bitstream in bitstreams]
+        self._request("PATCH", BITSTREAMS, json=patches)
+
+    def __upload(
+        self, path: str, file: FileInput, name: str | None, metadata: MetadataInput | None = None
+    ) -> DSpaceBitstream:
+        if isinstance(file, str | Path):
+            with Path(file).open("rb") as opened:
+                return self.__upload(path, opened, name or Path(file).name, metadata)
+        name = name or Path(str(getattr(file, "name", ""))).name
+        if not name:
+            raise ValueError("A name is required for a file that does not have one")
+        parts = {"file": (name, file, mimetypes.guess_type(name)[0] or "application/octet-stream")}
+        if metadata is not None:
+            properties = {"name": name, "metadata": metadata_json(metadata)}
+            parts["properties"] = (None, json.dumps(properties), "application/json")
+        return DSpaceBitstream(**self._request("POST", path, files=parts).json())
+
+    def __replace_metadata(self, object_type: type[T], path: str, ref: Ref, metadata: MetadataInput) -> T:
+        # The server compares everything but the metadata with what it has, so start from the current object
+        path = f"{path}/{ref_id(ref)}"
+        current = self._request("GET", path).json()
+        current.pop("_embedded", None)
+        return self._put(object_type, path, {**current, "metadata": metadata_json(metadata)})

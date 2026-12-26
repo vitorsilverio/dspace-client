@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from dataclasses import field
 from http.server import BaseHTTPRequestHandler
 from http.server import ThreadingHTTPServer
+from urllib.parse import parse_qs
 
 import jwt
 import pytest
@@ -88,6 +89,8 @@ class FakeDSpace:
     # Replaces the CSRF token during the next request, as DSpace may do at any time
     rotate_csrf: bool = False
     login_methods: str = 'password realm="DSpace REST API"'
+    # Answers that a test adds, by method and path. None is an answer without content
+    replies: dict = field(default_factory=dict)
     requests: list = field(default_factory=list)
 
     def new_token(self) -> str:
@@ -145,6 +148,7 @@ def _handler(fake: FakeDSpace):
                 {
                     "method": self.command,
                     "path": path,
+                    "query": parse_qs(self.path.partition("?")[2]),
                     "headers": dict(self.headers),
                     "body": body,
                 }
@@ -166,6 +170,9 @@ def _handler(fake: FakeDSpace):
 
             if modifying and not valid_csrf:
                 return self._error(403, "Access is denied. Invalid CSRF token.")
+            if (self.command, path) in fake.replies:
+                reply = fake.replies[self.command, path]
+                return self._send(204 if reply is None else 200, reply)
             if path == "/server/api":
                 return self._send(
                     200,
@@ -189,6 +196,8 @@ def _handler(fake: FakeDSpace):
                 return self._send(200, {"okay": True, "authenticated": not headers}, headers)
             if path == "/server/api/authn/logout":
                 return self._send(204)
+            if path == "/server/api/pid/find":
+                return self._send(302, headers={"Location": "http://other-name.example.org/server/api/core/items/i"})
             if path == "/server/api/proxy-error":
                 return self._send(502, b"<html>Bad Gateway</html>", content_type="text/html")
             if path in LISTS and not modifying:
