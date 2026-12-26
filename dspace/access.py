@@ -63,8 +63,11 @@ class AccessMixin(DSpaceHttp):
 
     def get_current_user(self) -> DSpaceEPerson | None:
         """The user who is logged in, or None."""
-        links = self.get_authentication_status().links or {}
-        return self.get_by_link(DSpaceEPerson, links["eperson"]) if "eperson" in links else None
+        status = self.get_authentication_status()
+        # The link is there even when nobody is logged in, and then it leads nowhere
+        if not status.authenticated or not status.links:
+            return None
+        return self.get_by_link(DSpaceEPerson, status.links["eperson"])
 
     def get_special_groups(self, page: int = 0, size: int = 20) -> DSpaceResponsePage:
         """The groups that the user is in because of how or from where they logged in, and not as a member."""

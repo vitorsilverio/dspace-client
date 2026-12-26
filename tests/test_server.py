@@ -347,6 +347,13 @@ def test_current_user(client):
     assert client.create_short_lived_token().count(".") == 2
 
 
+def test_nobody_logged_in(client, item):
+    with DSpaceClient(os.environ.get("DSPACE_URL", "http://localhost:8080/server/")) as visitor:
+        assert visitor.get_authentication_status().authenticated is False
+        assert visitor.get_current_user() is None
+        assert visitor.is_authorized("withdrawItem", item) is False
+
+
 def test_users(client, person):
     assert client.get_eperson(person).metadata["eperson.language"][0].value == "en"
     assert client.find_eperson_by_email(person.email).uuid == person.uuid
