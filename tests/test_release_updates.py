@@ -99,14 +99,16 @@ def test_releases_the_next_version(repository, tmp_path):
         "- `httpx`: `>=0.24.1,<2.0`. Before, it was `>=0.24.1,<1.0`."
     }
     assert (tmp_path / "output").read_text() == "tag=v1.0.2\n"
-    # The tag has one commit more than main, with only the number, and main on the server stays as it was
+    # The tag has one commit more than main, with only the number, and the workflow can push it to main
     assert "refs/tags/v1.0.2" in repository.tags()
     assert repository.git("rev-parse", "v1.0.2~1") == main
     assert repository.git("diff", "--unified=0", main, "v1.0.2").splitlines()[-2:] == [
         '-version = "1.0.1"',
         '+version = "1.0.2"',
     ]
-    assert "1.0.1" in repository.git("show", "origin/main:pyproject.toml")
+    repository.git("push", "--quiet", "origin", "HEAD:main")
+    release_updates.main()
+    assert list(repository.releases) == ["v1.0.2"]
 
 
 def test_the_optional_dependencies_count_too(repository):
@@ -116,14 +118,23 @@ def test_the_optional_dependencies_count_too(repository):
     assert "playwright" in repository.releases["v1.0.2"]
 
 
-def test_a_second_update_gets_another_version(repository):
+def test_works_when_the_number_did_not_get_to_main(repository):
     repository.replace("<1.0", "<2.0")
     repository.commit()
     release_updates.main()
     repository.git("reset", "--quiet", "--hard", "HEAD~1")
-    # Nothing new in main
     release_updates.main()
     assert list(repository.releases) == ["v1.0.2"]
+    repository.replace("^1.50", ">=1.50,<3.0")
+    repository.commit()
+    release_updates.main()
+    assert list(repository.releases) == ["v1.0.2", "v1.0.3"]
+
+
+def test_a_second_update_gets_another_version(repository):
+    repository.replace("<1.0", "<2.0")
+    repository.commit()
+    release_updates.main()
     repository.replace("^1.50", ">=1.50,<3.0")
     repository.commit()
     release_updates.main()
@@ -160,9 +171,10 @@ def test_does_not_release_code_that_waits_for_a_version(repository, capsys):
 
 
 @pytest.mark.parametrize(
-    ("version", "fork", "releases"), [("1.0.2", False, 0), ("1.1.0", False, 1), ("1.0.2", True, 1)]
+    ("version", "fork", "releases"),
+    [("1.0.2", False, 0), ("1.1.0", False, 0), ("2.0.0rc1", False, 0), ("1.0.0", False, 1), ("1.1.0", True, 1)],
 )
-def test_leaves_the_number_of_an_open_pull_request(repository, version, fork, releases):
+def test_goes_out_with_the_version_of_an_open_pull_request(repository, version, fork, releases):
     repository.pull(version, fork)
     repository.replace("<1.0", "<2.0")
     repository.commit()

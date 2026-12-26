@@ -1,7 +1,7 @@
 """Make a release when an update of Dependabot changed what the package asks pip to install.
 
 It compares main with the last release, so it can run at any time: when there is nothing to release, it only says why.
-The new version number is in a commit that only the tag has, because nothing is pushed to main.
+The new version number is in a commit on top of main. The workflow pushes it there after the release.
 """
 
 import json
@@ -31,7 +31,7 @@ def version_of(pyproject: str) -> str:
 
 
 def number(version: str) -> tuple[int, ...]:
-    return tuple(int(part) for part in version.split("."))
+    return tuple(int(part) for part in re.findall(r"\d+", version)[:3])
 
 
 def next_version(version: str) -> str:
@@ -44,14 +44,15 @@ def last_release() -> str:
     return max(versions, key=number)
 
 
-def planned_versions() -> dict[str, int]:
-    """The version in each open pull request of this repository. Those of forks could have anything."""
-    found = {}
+def planned_version(last: str) -> tuple[str, int] | None:
+    """A version after the last one in an open pull request of this repository. Those of forks could have anything."""
     for pull in json.loads(run("gh", "pr", "list", "--limit", "100", "--json", "number,isCrossRepository")):
         if not pull["isCrossRepository"]:
             run("git", "fetch", "--quiet", "origin", f"refs/pull/{pull['number']}/head")
-            found[version_of(run("git", "show", "FETCH_HEAD:pyproject.toml"))] = pull["number"]
-    return found
+            version = version_of(run("git", "show", "FETCH_HEAD:pyproject.toml"))
+            if number(version) > number(last):
+                return version, pull["number"]
+    return None
 
 
 def reason_to_wait(last: str, released: str, current: str) -> str | None:
@@ -61,8 +62,8 @@ def reason_to_wait(last: str, released: str, current: str) -> str | None:
         return f"Version {version_of(current)} is in main and was not released yet. This goes out with it."
     if run("git", "diff", "--name-only", f"v{last}", "HEAD", "--", PACKAGE):
         return f"The code in main changed after {last}. This goes out with the next version."
-    if pull := planned_versions().get(next_version(last)):
-        return f"The pull request #{pull} already has version {next_version(last)}. This goes out with it."
+    if planned := planned_version(last):
+        return f"The pull request #{planned[1]} has version {planned[0]}. This goes out with it."
     return None
 
 

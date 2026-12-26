@@ -94,10 +94,10 @@ itself. These are the only releases that the maintainer doesn't make.
 - It releases when `[tool.poetry.dependencies]` accepts other versions of what the package needs, extras included. An update
   of only `poetry.lock`, of the tests or of the actions changes nothing for who installs the package.
 - It doesn't when the update can go out with a planned version: the version or the code in `main` was not released yet, or an
-  open pull request has the number that it would use.
-- The new number is the last release with one more in the last part. It is only in the commit of the tag, because nothing is
-  pushed to `main`. So `main` can be behind: take the number of a planned version from the
-  [last release](https://github.com/vitorsilverio/dspace-client/releases/latest), and not from `pyproject.toml`.
+  open pull request has a newer version.
+- The new number is the last release with one more in the last part. After the release, the workflow pushes the commit with
+  it to `main`. If `main` changed in those seconds or is protected, that step fails and `main` stays behind. Then take the
+  number of the next version from the [last release](https://github.com/vitorsilverio/dspace-client/releases/latest).
 - `scripts/release_updates.py` decides, by comparing `main` with the last release. If something failed on the way, run
   "Release updates" again on `main`. If there is a release but the package is not on PyPI, run "Upload Python Package" on
   its tag.

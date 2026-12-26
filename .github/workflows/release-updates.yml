@@ -37,3 +37,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.release.outputs.tag }}
+      # The commit with the new number is on top of main. This refuses to push if someone changed main meanwhile
+      - run: git push origin HEAD:main
+        if: steps.release.outputs.tag
