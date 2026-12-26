@@ -1,0 +1,39 @@
+# Makes a release, and publishes it, when an update of Dependabot changed what the package asks pip to install.
+# The CI starts it after it merges an update. It can also be started by hand, and does nothing when nothing changed
+name: Release updates
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, so that two updates don't take the same version number
+concurrency:
+  group: release-updates
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - run: python scripts/release_updates.py
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # GitHub doesn't start a workflow because of a release that another workflow made, so this one asks for it
+      - run: gh workflow run python-publish.yml --ref "$TAG"
+        if: steps.release.outputs.tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}

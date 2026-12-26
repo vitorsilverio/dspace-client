@@ -88,6 +88,21 @@ poetry run python scripts/check_licenses.py
   publish to PyPI: the maintainer decides when. The tag of a release has to be the version in `pyproject.toml`, or nothing
   is published.
 
+## Releases of dependency updates
+When the checks pass, the CI merges the updates of Dependabot and starts `release-updates.yml`, which can make a release by
+itself. These are the only releases that the maintainer doesn't make.
+- It releases when `[tool.poetry.dependencies]` accepts other versions of what the package needs, extras included. An update
+  of only `poetry.lock`, of the tests or of the actions changes nothing for who installs the package.
+- It doesn't when the update can go out with a planned version: the version or the code in `main` was not released yet, or an
+  open pull request has the number that it would use.
+- The new number is the last release with one more in the last part. It is only in the commit of the tag, because nothing is
+  pushed to `main`. So `main` can be behind: take the number of a planned version from the
+  [last release](https://github.com/vitorsilverio/dspace-client/releases/latest), and not from `pyproject.toml`.
+- `scripts/release_updates.py` decides, by comparing `main` with the last release. If something failed on the way, run
+  "Release updates" again on `main`. If there is a release but the package is not on PyPI, run "Upload Python Package" on
+  its tag.
+- The updates of the actions wait for the maintainer, because the token of a workflow may not change workflows.
+
 ## Skills
 Step-by-step instructions for agents are in `.claude/skills`:
 - `cover-contract-endpoint`: add an operation of the contract to the client.

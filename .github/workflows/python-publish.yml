@@ -1,9 +1,11 @@
-# Publishes to PyPI when a GitHub release is published
+# Publishes to PyPI when a GitHub release is published. The workflow of release-updates.yml starts it for its releases
 name: Upload Python Package
 
 on:
   release:
     types: [published]
+  # On a tag. With a branch, the first job stops it
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,7 +21,7 @@ jobs:
           echo "::error::The tag $TAG is not the $(grep --max-count=1 '^version' pyproject.toml) of pyproject.toml"
           exit 1
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.ref_name }}
 
   checks:
     needs: version
