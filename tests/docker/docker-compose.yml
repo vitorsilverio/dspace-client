@@ -14,7 +14,15 @@ services:
         condition: service_healthy
     ports: ["127.0.0.1:${DSPACE_PORT:-8080}:8080"]
     entrypoint: ["/bin/bash", "/start-dspace.sh"]
-    volumes: ["./start-dspace.sh:/start-dspace.sh:ro"]
+    volumes:
+      - ./start-dspace.sh:/start-dspace.sh:ro
+      - ./local.cfg:/dspace/config/local.cfg:ro
+
+  idp:
+    image: python:3.13-alpine
+    command: ["python", "-u", "/fake_idp.py"]
+    ports: ["127.0.0.1:9000:9000"]
+    volumes: ["./fake_idp.py:/fake_idp.py:ro"]
 
   db:
     image: postgres:15

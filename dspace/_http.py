@@ -102,6 +102,18 @@ class DSpaceHttp:
             raise DSpaceAuthenticationError()
         self.__client.headers["Authorization"] = response.headers["Authorization"]
 
+    @contextmanager
+    def acting_as(self, user: Ref) -> Iterator[Self]:
+        """Do what is inside the ``with`` block as another user.
+
+        Only administrators can, and only on servers that allow it (``webui.user.assumelogin``).
+        """
+        self.__client.headers["X-On-Behalf-Of"] = ref_id(user)
+        try:
+            yield self
+        finally:
+            self.__client.headers.pop("X-On-Behalf-Of", None)
+
     def logout(self):
         """End the session. DSpace ends every other session of the same user too."""
         self._request("POST", "api/authn/logout")
