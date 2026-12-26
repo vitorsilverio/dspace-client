@@ -94,6 +94,18 @@ def test_scripts_and_processes(client, item):
     assert error.value.dspace_error.status == 404
 
 
+def test_process_that_never_started(client):
+    # The server refuses the parameters, but keeps the process
+    with pytest.raises(DSpaceApiError, match="400"):
+        client.run_script("curate", {"-t": "unknown", "-i": "unknown"})
+    refused = next(process for process in client.get_processes(size=100).objects if process.processStatus is None)
+    assert refused.processId in [process.processId for process in client.get_own_processes(size=100).objects]
+    assert client.wait_for_process(refused, timeout=0).finished
+    assert client.get_process_output(refused) == ""
+    assert client.get_process_files(refused).objects == []
+    client.delete_process(refused)
+
+
 def test_metadata_in_a_spreadsheet(client, collection, item, tmp_path):
     process, _ = run(client, client.export_metadata(collection))
     assert "exportCSV" in client.get_process_file_types(process)
