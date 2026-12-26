@@ -158,6 +158,10 @@ class AsyncAdministrationMixin(AsyncDSpaceHttp):
             handle = (await self._request("GET", response.headers["Location"])).json()["handle"]
         return handle
 
+    async def get_all_bulk_access_options(self, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        """Every set of access conditions. Servers only have the one named default, for now."""
+        return await self._get_page(BULK_ACCESS, page, size)
+
     async def get_bulk_access_options(self, name: str = "default") -> BulkAccessOptions:
         """The access conditions that ``change_access`` accepts."""
         return await self._get(BulkAccessOptions, f"{BULK_ACCESS}/{ref_id(name)}")

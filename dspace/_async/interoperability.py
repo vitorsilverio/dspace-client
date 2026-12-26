@@ -190,6 +190,10 @@ class AsyncInteroperabilityMixin(AsyncDSpaceHttp):
         """The links of an item and of each of its files together, in the format of RFC 9264."""
         return (await self._request("GET", f"signposting/linksets/{ref_id(item)}/json")).json()
 
+    async def get_linkset_text(self, item: Ref) -> str:
+        """The same as ``get_linkset``, in the format of the Link header."""
+        return (await self._request("GET", f"signposting/linksets/{ref_id(item)}")).text
+
     async def get_description(self, item: Ref) -> str:
         """Describe an item in the format that the server is set up with, which is usually DataCite XML."""
         return (await self._request("GET", f"signposting/describedby/{ref_id(item)}")).text

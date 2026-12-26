@@ -192,6 +192,10 @@ class InteroperabilityMixin(DSpaceHttp):
         """The links of an item and of each of its files together, in the format of RFC 9264."""
         return self._request("GET", f"signposting/linksets/{ref_id(item)}/json").json()
 
+    def get_linkset_text(self, item: Ref) -> str:
+        """The same as ``get_linkset``, in the format of the Link header."""
+        return self._request("GET", f"signposting/linksets/{ref_id(item)}").text
+
     def get_description(self, item: Ref) -> str:
         """Describe an item in the format that the server is set up with, which is usually DataCite XML."""
         return self._request("GET", f"signposting/describedby/{ref_id(item)}").text

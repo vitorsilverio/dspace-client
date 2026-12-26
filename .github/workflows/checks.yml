@@ -98,7 +98,7 @@ jobs:
             sleep 5
           done
           exit 1
-      - run: poetry run pytest -m server --requests "$RUNNER_TEMP/requests"
+      - run: poetry run pytest -m server --requests="$RUNNER_TEMP/requests"
       - run: poetry run pytest -m server --async
       # The runner has Chrome
       - run: poetry run pytest -m browser

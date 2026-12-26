@@ -309,6 +309,12 @@ class SubmissionMixin(DSpaceHttp):
         """End a supervision."""
         self._request("DELETE", f"{SUPERVISION}/{ref_id(order)}")
 
+    def get_submission_supervision_orders(
+        self, submission: WorkspaceItem, page: int = 0, size: int = 20
+    ) -> DSpaceResponsePage:
+        """The supervisions of a submission that is not finished."""
+        return self._get_page(f"{_path(submission)}/supervisionOrders", page, size)
+
     def get_supervision_order_item(self, order: Ref) -> DSpaceItem:
         """The item that is supervised."""
         return self._get(DSpaceItem, f"{SUPERVISION}/{ref_id(order)}/item")
@@ -346,6 +352,17 @@ class SubmissionMixin(DSpaceHttp):
         params = {"embed": "sections", "embed.size": "sections=100"}
         return self._get(SubmissionDefinition, f"{DEFINITIONS}/{ref_id(name)}", **params)
 
+    def get_definition_of_submission(self, submission: Submission) -> SubmissionDefinition:
+        """The way to submit that a submission follows, with its steps."""
+        return self.get_submission_definition(
+            self._get(SubmissionDefinition, f"{_path(submission)}/submissionDefinition")
+        )
+
+    def get_submission_definition_sections(self, name: Ref, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        """The steps of a way to submit. ``get_submission_definition`` has them too."""
+        # Without embed, the server answers that there is nothing
+        return self._get_page(f"{DEFINITIONS}/{ref_id(name)}/sections", page, size, embed="sections")
+
     def find_submission_definition(self, collection: Ref) -> SubmissionDefinition:
         """How to submit to a collection, with its steps."""
         path = f"{DEFINITIONS}/search/findByCollection"
@@ -382,6 +399,10 @@ class SubmissionMixin(DSpaceHttp):
     def get_submission_access_options(self, name: Ref = "itemAccessConditions") -> SubmissionAccessOptions:
         """The options for who sees the item. They have the name of their step."""
         return self._get(SubmissionAccessOptions, f"api/config/submissionaccessoptions/{ref_id(name)}")
+
+    def get_all_submission_notify_options(self, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        """The requests to COAR Notify services of every step that has them. Needs DSpace 8 or later."""
+        return self._get_page(NOTIFY_OPTIONS, page, size)
 
     def get_submission_notify_options(self, name: Ref = "coarnotify") -> SubmissionNotifyOptions:
         """The requests to COAR Notify services that a submission can have. Needs DSpace 8 or later."""

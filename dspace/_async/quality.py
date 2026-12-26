@@ -100,6 +100,10 @@ class AsyncQualityMixin(AsyncDSpaceHttp):
             return await self._get_page(CORRECTION_TYPES, page, size)
         return await self._get_page(f"{CORRECTION_TYPES}/search/findByItem", page, size, uuid=ref_id(item))
 
+    async def find_correction_type(self, topic: str) -> CorrectionType | None:
+        """The correction type of the events in a topic, such as REQUEST/WITHDRAWN. This is not in the REST Contract."""
+        return await self._get_optional(CorrectionType, f"{CORRECTION_TYPES}/search/findByTopic", topic=topic)
+
     async def get_correction_type(self, correction_type: Ref) -> CorrectionType:
         """Get a correction type by its id, such as request-withdrawn."""
         return await self._get(CorrectionType, f"{CORRECTION_TYPES}/{ref_id(correction_type)}")

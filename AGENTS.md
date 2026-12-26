@@ -11,6 +11,8 @@ The [DSpace REST Contract](https://github.com/DSpace/RestContract) says what thi
 - Read it at the commit in `.github/rest-contract`, on the branch of the current DSpace version. `main` has changes that no
   release has yet.
 - Every method follows an operation in the contract. If an operation is left out, say so in the pull request.
+- The exception is what [dspace-angular](https://github.com/DSpace/dspace-angular) uses and the contract doesn't have. The
+  docstring says "This is not in the REST Contract.", and the method is in the list of "Outside the contract" in the guide.
 - Servers don't always do what the contract says. When they differ, check the
   [server code](https://github.com/DSpace/DSpace/tree/main/dspace-server-webapp), do what works on real servers, and leave
   a comment that says how they differ.
@@ -68,7 +70,8 @@ Conventions:
 - An argument for an object takes the object or its uuid or id (`Ref`), and goes into a path through `ref_id`.
 - A list returns a page and takes `page` and `size`. Something that may not exist returns `None`.
 - Property names stay as the server writes them, such as `archivedItemsCount`.
-- Keep the names and arguments of existing methods. If one has to change before 1.0.0, say it in the pull request.
+- Programs that work with 1.0.0 have to work with every 1.x version. Don't remove or rename a public method, argument or
+  property, and give new arguments a default value. Changes that break something wait for 2.0.0.
 
 ## Before a pull request
 ```

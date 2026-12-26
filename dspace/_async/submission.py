@@ -308,6 +308,12 @@ class AsyncSubmissionMixin(AsyncDSpaceHttp):
         """End a supervision."""
         await self._request("DELETE", f"{SUPERVISION}/{ref_id(order)}")
 
+    async def get_submission_supervision_orders(
+        self, submission: WorkspaceItem, page: int = 0, size: int = 20
+    ) -> DSpaceResponsePage:
+        """The supervisions of a submission that is not finished."""
+        return await self._get_page(f"{_path(submission)}/supervisionOrders", page, size)
+
     async def get_supervision_order_item(self, order: Ref) -> DSpaceItem:
         """The item that is supervised."""
         return await self._get(DSpaceItem, f"{SUPERVISION}/{ref_id(order)}/item")
@@ -344,6 +350,17 @@ class AsyncSubmissionMixin(AsyncDSpaceHttp):
         """Get a way to submit by its name, with its steps."""
         params = {"embed": "sections", "embed.size": "sections=100"}
         return await self._get(SubmissionDefinition, f"{DEFINITIONS}/{ref_id(name)}", **params)
+
+    async def get_definition_of_submission(self, submission: Submission) -> SubmissionDefinition:
+        """The way to submit that a submission follows, with its steps."""
+        return await self.get_submission_definition(
+            await self._get(SubmissionDefinition, f"{_path(submission)}/submissionDefinition")
+        )
+
+    async def get_submission_definition_sections(self, name: Ref, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        """The steps of a way to submit. ``get_submission_definition`` has them too."""
+        # Without embed, the server answers that there is nothing
+        return await self._get_page(f"{DEFINITIONS}/{ref_id(name)}/sections", page, size, embed="sections")
 
     async def find_submission_definition(self, collection: Ref) -> SubmissionDefinition:
         """How to submit to a collection, with its steps."""
@@ -383,6 +400,10 @@ class AsyncSubmissionMixin(AsyncDSpaceHttp):
     async def get_submission_access_options(self, name: Ref = "itemAccessConditions") -> SubmissionAccessOptions:
         """The options for who sees the item. They have the name of their step."""
         return await self._get(SubmissionAccessOptions, f"api/config/submissionaccessoptions/{ref_id(name)}")
+
+    async def get_all_submission_notify_options(self, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        """The requests to COAR Notify services of every step that has them. Needs DSpace 8 or later."""
+        return await self._get_page(NOTIFY_OPTIONS, page, size)
 
     async def get_submission_notify_options(self, name: Ref = "coarnotify") -> SubmissionNotifyOptions:
         """The requests to COAR Notify services that a submission can have. Needs DSpace 8 or later."""

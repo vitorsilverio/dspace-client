@@ -3,6 +3,7 @@
 import json
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 from dspace._async._http import AsyncDSpaceHttp
@@ -199,6 +200,10 @@ class AsyncContentMixin(AsyncDSpaceHttp):
             await self.get_collection(collection)
             return None
 
+    async def get_template_collection(self, item_template: Ref) -> DSpaceCollection | None:
+        """The collection that a template is for, or None for an item that is not a template."""
+        return await self._get_optional(DSpaceCollection, f"{ITEMS}/{ref_id(item_template)}/templateItemOf")
+
     async def get_item_template(self, uuid: Ref) -> DSpaceItemTemplate:
         """Get an item template by its uuid."""
         return await self._get(DSpaceItemTemplate, f"api/core/itemtemplates/{ref_id(uuid)}")
@@ -315,9 +320,24 @@ class AsyncContentMixin(AsyncDSpaceHttp):
         answer = (await self._request("GET", f"{ITEMS}/{ref_id(item)}/identifiers")).json()
         return [Identifier(**identifier) for identifier in answer["identifiers"]]
 
+    async def find_identifiers(self, item: Ref) -> list[Identifier]:
+        """The same as ``get_item_identifiers``, from the other place where servers have them."""
+        answer = (
+            await self._request("GET", "api/pid/identifiers/search/findByItem", params={"uuid": ref_id(item)})
+        ).json()
+        return [Identifier(**identifier) for identifier in answer.get("_embedded", {}).get("identifiers", [])]
+
     async def get_item_submitter(self, item: Ref) -> DSpaceEPerson | None:
         """Who submitted the item, or None when the current user may not know. Needs DSpace 9 or later."""
         return await self._get_optional(DSpaceEPerson, f"{ITEMS}/{ref_id(item)}/submitter")
+
+    async def get_iiif_manifest(self, item: Ref) -> dict[str, Any]:
+        """The images of an item for viewers such as Mirador, in the format of the IIIF Presentation API 2.1.
+
+        The server needs ``iiif.enabled``, and the item needs ``dspace.iiif.enabled`` as "true" in its metadata.
+        This is not in the REST Contract.
+        """
+        return (await self._request("GET", f"iiif/{ref_id(item)}/manifest")).json()
 
     # Bundles: the groups of files of an item, such as ORIGINAL and THUMBNAIL
 
@@ -381,6 +401,22 @@ class AsyncContentMixin(AsyncDSpaceHttp):
         The name comes from the file when there is one, so it is only required for bytes.
         """
         return await self.__upload(f"{BUNDLES}/{ref_id(bundle)}/bitstreams", file, name, metadata or {})
+
+    async def replace_bitstream(
+        self, bitstream: Ref, file: FileInput, name: str | None = None, keep_name: bool = False
+    ) -> DSpaceBitstream:
+        """Put a new version of a file in the place of the old one, with its metadata and permissions.
+
+        The answer is another bitstream, with another uuid, and the old one is deleted. keep_name leaves the name as it
+        was, but for the extension. Needs DSpace 10 or later, with ``replace-bitstream.enabled`` turned on.
+        This is not in the REST Contract.
+        """
+        with file_part(file, name) as part:
+            params = {"replaceName": "false" if keep_name else "true"}
+            response = await self._request(
+                "PUT", f"{BITSTREAMS}/{ref_id(bitstream)}/content", files={"file": part}, params=params
+            )
+        return DSpaceBitstream(**response.json())
 
     async def get_bitstream(self, bitstream: Ref) -> DSpaceBitstream:
         """Get the details of a file by its uuid. For the file itself, use ``download_bitstream``."""

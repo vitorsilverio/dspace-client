@@ -222,6 +222,22 @@ def test_search_skips_what_was_deleted(server, logged_in):
     assert [hit.object.id for hit in logged_in.iterate(logged_in.search())] == [ITEM["id"]]
 
 
+def test_feed(server, logged_in):
+    server.replies["GET", "/server/opensearch/search"] = {}
+    logged_in.get_feed("light", page=2, size=10, sort="dc.title")
+    assert server.last["query"] == {
+        "query": ["light"],
+        "start": ["20"],
+        "rpp": ["10"],
+        "format": ["atom"],
+        "sort": ["dc.title"],
+        "sort_direction": ["ASC"],
+    }
+    # With filters, the server wants the number of the page
+    logged_in.get_feed(filters=[SearchFilter(name="author", value="A")], page=2, size=10)
+    assert server.last["query"] == {"f.author": ["A,equals"], "start": ["2"], "rpp": ["10"], "format": ["atom"]}
+
+
 def test_find_by_identifier(server, logged_in):
     server.replies["GET", f"{API}/core/items/i"] = ITEM
     assert isinstance(logged_in.find_by_identifier("123456789/1"), DSpaceItem)

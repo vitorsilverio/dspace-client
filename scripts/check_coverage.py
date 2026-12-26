@@ -3,7 +3,7 @@
 Usage: check_coverage.py CLONE REQUESTS...
 
 CLONE is a clone of https://github.com/DSpace/RestContract. The files with the requests are written by
-``pytest --requests FILE``, best in the tests against a real server. .github/contract-coverage.toml has the operations
+``pytest --requests=FILE``, best in the tests against a real server. .github/contract-coverage.toml has the operations
 that are known to be missing, and why. Prints a report, and fails when that file doesn't say the same as the tests.
 """
 

@@ -63,6 +63,10 @@ class AsyncRelationsMixin(AsyncDSpaceHttp):
         """What brings a version together with the other ones."""
         return await self._get(VersionHistory, f"{VERSIONS}/{ref_id(version)}/versionhistory")
 
+    async def get_version_history_by_id(self, history: Ref) -> VersionHistory:
+        """Get a history by its id."""
+        return await self._get(VersionHistory, f"{HISTORIES}/{ref_id(history)}")
+
     async def get_versions(self, history: Ref, page: int = 0, size: int = 20) -> DSpaceResponsePage:
         """The versions in a history, the newest first."""
         return await self._get_page(f"{HISTORIES}/{ref_id(history)}/versions", page, size)
@@ -106,6 +110,10 @@ class AsyncRelationsMixin(AsyncDSpaceHttp):
         if entity_type is None:
             return await self._get_page(RELATIONSHIP_TYPES, page, size)
         return await self._get_page(f"{RELATIONSHIP_TYPES}/search/byEntityType", page, size, type=entity_type)
+
+    async def get_relationship_types_of(self, entity_type: Ref, page: int = 0, size: int = 20) -> DSpaceResponsePage:
+        """How a kind of item can be related, by its id. ``get_relationship_types`` takes its name."""
+        return await self._get_page(f"{ENTITY_TYPES}/{ref_id(entity_type)}/relationshiptypes", page, size)
 
     async def get_relationship_type(self, relationship_type: Ref) -> RelationshipType:
         """Get a type of relationship by its id."""
