@@ -16,6 +16,7 @@ from httpx import Client
 from httpx import Response
 from pydantic import BaseModel
 
+from dspace import _browser
 from dspace.dspace_objects import DSpaceApiObject
 from dspace.dspace_objects import DSpaceError
 from dspace.dspace_objects import DSpaceObject
@@ -51,6 +52,11 @@ class DSpaceHttp:
     """Requests, login and the other things that every group of endpoints needs."""
 
     def __init__(self, server: str, refresh_token_time: int = 5, timeout: float = 60):
+        """Connect to a server.
+
+        server is the address of the REST API, such as ``https://demo.dspace.org/server/``. The login is renewed when it
+        has less than refresh_token_time minutes left, and a request can take up to timeout seconds.
+        """
         # urljoin drops the last path segment ("server") when there is no trailing slash
         self.__base_url = server.rstrip("/") + "/"
         self.__client = Client(headers={"User-Agent": _user_agent()}, timeout=timeout)
@@ -65,6 +71,7 @@ class DSpaceHttp:
         self.close()
 
     def close(self):
+        """Close the connections to the server. Leaving a ``with`` block does the same."""
         self.__client.close()
 
     def get_login_methods(self) -> list[LoginMethod]:
@@ -91,7 +98,8 @@ class DSpaceHttp:
     def login_with_token(self, token: str):
         """Continue a session started elsewhere, such as a Shibboleth, OIDC, ORCID or SAML login in a browser.
 
-        After those logins DSpace leaves the token in the ``Authorization-cookie`` cookie.
+        After those logins DSpace leaves the token in the ``Authorization-cookie`` cookie. ``login_with_browser`` does
+        all of it.
         """
         self._ensure_xsrf_token()
         response = self.__client.post(
@@ -101,6 +109,27 @@ class DSpaceHttp:
         if response.status_code != 200:
             raise DSpaceAuthenticationError()
         self.__client.headers["Authorization"] = response.headers["Authorization"]
+
+    def login_with_browser(
+        self, method: str | None = None, browser: str = "chrome", timeout: float = 300, headless: bool = False
+    ):
+        """Log in through Shibboleth, OIDC, ORCID or SAML, in a browser window that opens for it and closes by itself.
+
+        method is only needed when the server has more than one of them. browser is "chrome" or "msedge" to use the one
+        on the computer, or "chromium", "firefox" or "webkit" after ``playwright install``. Needs
+        ``pip install dspace-client[browser]``. The window starts without the user's saved logins, and this library
+        never sees the password.
+        """
+        methods = {login.name: login.location for login in self.get_login_methods() if login.location}
+        if method is None and len(methods) == 1:
+            method = next(iter(methods))
+        if method not in methods:
+            raise ValueError(
+                f"method must be one of the server's browser logins: {', '.join(methods) or 'it has none'}"
+            )
+        # The server can call itself by another address than the one used to reach it
+        servers = tuple(address.rstrip("/") + "/" for address in (self._url(""), self.api_info.dspaceServer))
+        self.login_with_token(_browser.wait_for_token(methods[method], servers, browser, timeout, headless))
 
     @contextmanager
     def acting_as(self, user: Ref) -> Iterator[Self]:
@@ -199,6 +228,7 @@ class DSpaceHttp:
             yield response
 
     def api(self) -> DSpaceApiObject:
+        """What the server says about itself, such as its name and version. ``api_info`` has it already."""
         return self._get(DSpaceApiObject, "api")
 
     def _get_page(
@@ -240,6 +270,7 @@ class DSpaceHttp:
         )
 
     def get_by_link(self, object_type: type[T], link: Link) -> T:
+        """Follow a link of an object, for example ``client.get_by_link(DSpaceBundle, bitstream.links["bundle"])``."""
         return self._get(object_type, link.href)
 
     def iterate(self, page: DSpaceResponsePage | SearchResults) -> Iterator[Any]:
@@ -255,6 +286,7 @@ class DSpaceHttp:
             page = self.get_by_link(type(page), following)
 
     def get_last_execution_error(self) -> DSpaceError | None:
+        """The error of the last request, or None when it worked. ``DSpaceApiError`` has it too."""
         return self.__error
 
 

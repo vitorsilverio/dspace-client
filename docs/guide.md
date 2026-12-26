@@ -11,6 +11,9 @@ run them on a real DSpace.
 - [Search](#search)
 - [Browse](#browse)
 - [Metadata fields and file formats](#metadata-fields-and-file-formats)
+- [Users and groups](#users-and-groups)
+- [Permissions](#permissions)
+- [Logging in with a browser](#logging-in-with-a-browser)
 - [Errors](#errors)
 
 Every method has a docstring, so `help(DSpaceClient.search)` and your editor explain its arguments.
@@ -29,7 +32,7 @@ public can be read without logging in.
 client.login("dspacedemo+admin@gmail.com", "dspace")
 ```
 The client renews the login while it is in use. To see the ways to log in that a server has, use
-`client.get_login_methods()`. For Shibboleth, OIDC, ORCID and SAML, see [Logging in](../README.md#logging-in).
+`client.get_login_methods()`. For Shibboleth, OIDC, ORCID and SAML, see [Logging in](https://github.com/vitorsilverio/dspace-client/blob/main/README.md#logging-in).
 
 `logout()` ends every session of that user, in other programs too. To only close the connection, use `close()`, or a
 `with` block:
@@ -164,6 +167,62 @@ print(client.get_bitstream_format(file).mimetype)
 ```
 Administrators can also create, change and delete schemas, fields and formats.
 
+## Users and groups
+Administrators manage the users, which DSpace calls EPersons, and the groups that they are in:
+```python
+person = client.create_eperson("jane@example.org", "Jane", "Doe")
+client.change_password(person, "A-long-passphrase-1")
+
+group = client.create_eperson_group("Reviewers")
+client.add_group_member(group, person)
+print([member.email for member in client.get_group_members(group).objects])
+```
+Communities and collections have groups for each role. The role starts when the group is created, and everyone in it has
+it:
+```python
+from dspace import EndpointGroup
+
+submitters = client.create_collection_role(collection, EndpointGroup.SUBMITTERS)
+client.add_subgroup(submitters, group)
+```
+`client.create_community_admin_group(community)` does the same for the administrators of a community.
+
+## Permissions
+`is_authorized` says whether the current user may do something, so that a program can hide what is not for them:
+```python
+if client.is_authorized("withdrawItem", item):
+    print("Can withdraw it")
+```
+`client.get_features("core.item")` lists what can be asked for each type of object.
+
+Each permission of an object is a resource policy. This keeps a file closed to everyone until a date, but opens it for a
+group now:
+```python
+import datetime
+
+from dspace import PolicyAction
+
+anonymous = client.find_eperson_groups("Anonymous").objects[0]
+for policy in client.get_resource_policies(file, PolicyAction.READ).objects:
+    client.delete_resource_policy(policy)
+client.create_resource_policy(file, PolicyAction.READ, group=anonymous, start_date=datetime.date(2035, 1, 1))
+client.create_resource_policy(file, PolicyAction.READ, group=group)
+```
+
+## Logging in with a browser
+With Shibboleth, OIDC, ORCID and SAML, another site asks for the password. The client opens a window for it, waits for the
+login to finish, and closes it:
+```
+pip install dspace-client[browser]
+```
+```py
+client.login_with_browser()
+print(client.get_current_user().email)
+```
+It uses the Chrome of the computer. `browser="msedge"` uses Edge, and `browser="firefox"` works after
+`playwright install firefox`. When the server has more than one of these logins, say which one, as in
+`client.login_with_browser("orcid")`. The window doesn't have the logins that are saved in the user's own browser.
+
 ## Errors
 A refused request raises `DSpaceApiError`:
 ```python
@@ -178,7 +237,9 @@ A wrong password raises `DSpaceAuthenticationError`, and a login that ran out ra
 server can't be reached or takes too long, the exceptions come from [httpx](https://www.python-httpx.org/exceptions/).
 `DSpaceClient(address, timeout=300)` waits longer than the usual 60 seconds.
 
-Deleting a community deletes everything in it:
+Deleting a community deletes everything in it, and users and groups are deleted one by one:
 ```python
 client.delete_community(community)
+client.delete_eperson_group(group)
+client.delete_eperson(person)
 ```

@@ -2,7 +2,6 @@
 
 import datetime
 
-from dspace import _browser
 from dspace._http import DSpaceHttp
 from dspace._http import MetadataInput
 from dspace._http import Ref
@@ -54,30 +53,9 @@ def _object_path(obj: DSpaceObject) -> str:
 
 
 class AccessMixin(DSpaceHttp):
-    """Login, users, groups, permissions and researcher profiles."""
+    """Who is logged in, users, groups, permissions and researcher profiles."""
 
     # The current login
-
-    def login_with_browser(
-        self, method: str | None = None, browser: str = "chrome", timeout: float = 300, headless: bool = False
-    ):
-        """Log in through Shibboleth, OIDC, ORCID or SAML, in a browser window that opens for it and closes by itself.
-
-        method is only needed when the server has more than one of them. browser is "chrome" or "msedge" to use the one
-        on the computer, or "chromium", "firefox" or "webkit" after ``playwright install``. Needs
-        ``pip install dspace-client[browser]``. The window starts without the user's saved logins, and this library
-        never sees the password.
-        """
-        methods = {login.name: login.location for login in self.get_login_methods() if login.location}
-        if method is None and len(methods) == 1:
-            method = next(iter(methods))
-        if method not in methods:
-            raise ValueError(
-                f"method must be one of the server's browser logins: {', '.join(methods) or 'it has none'}"
-            )
-        # The server can call itself by another address than the one used to reach it
-        servers = tuple(address.rstrip("/") + "/" for address in (self._url(""), self.api_info.dspaceServer))
-        self.login_with_token(_browser.wait_for_token(methods[method], servers, browser, timeout, headless))
 
     def get_authentication_status(self) -> AuthenticationStatus:
         """Whether the client is logged in, and with which method."""

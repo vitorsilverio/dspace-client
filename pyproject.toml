@@ -1,12 +1,13 @@
 [tool.poetry]
 name = "dspace-client"
-version = "0.3.1"
+version = "0.4.0"
 license = "MIT"
 description = "DSpace Rest Client for Python"
 authors = ["Vítor <vitor.silverio.rodrigues@gmail.com>"]
 readme = "README.md"
 packages = [{include = "dspace"}]
 repository = "https://github.com/vitorsilverio/dspace-client"
+documentation = "https://vitorsilverio.github.io/dspace-client/"
 keywords = ["dspace", "rest"]
 
 [tool.poetry.dependencies]
@@ -22,6 +23,13 @@ browser = ["playwright"]
 [tool.poetry.group.dev.dependencies]
 pytest = "^9.0"
 ruff = "==0.17.8"
+
+[tool.poetry.group.docs]
+optional = true
+
+[tool.poetry.group.docs.dependencies]
+zensical = "^0.1.8"
+mkdocstrings-python = "^2.0"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

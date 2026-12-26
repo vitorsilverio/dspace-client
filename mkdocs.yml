@@ -1,0 +1,80 @@
+# Settings of the documentation site, which Zensical builds. It reads the same file as MkDocs
+site_name: dspace-client
+site_description: A Python client for the REST API of DSpace
+site_url: https://vitorsilverio.github.io/dspace-client/
+repo_url: https://github.com/vitorsilverio/dspace-client
+edit_uri: edit/main/docs/
+
+# Wrong links and missing docstrings stop the build
+strict: true
+validation:
+  links:
+    anchors: warn
+    unrecognized_links: warn
+
+theme:
+  name: material
+  # The fonts of the reader's computer, so that no other site is called
+  font: false
+  icon:
+    logo: material/library
+  palette:
+    - media: "(prefers-color-scheme)"
+      toggle:
+        icon: material/brightness-auto
+        name: Use the light theme
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Use the dark theme
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Use the theme of the computer
+  features:
+    - content.code.copy
+    - navigation.footer
+    - navigation.sections
+    - navigation.top
+    - search.highlight
+
+nav:
+  - Home: index.md
+  - Guide: guide.md
+  - Reference:
+      - Client and login: reference/client.md
+      - Communities, collections, items and files: reference/content.md
+      - Search and browse: reference/discovery.md
+      - Users, groups and permissions: reference/access.md
+      - Metadata fields and file formats: reference/registries.md
+      - Objects: reference/objects.md
+      - Errors: reference/errors.md
+
+markdown_extensions:
+  - admonition
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.snippets:
+      check_paths: true
+  - pymdownx.superfences
+  - toc:
+      permalink: true
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          options:
+            filters: ["!^_"]
+            heading_level: 2
+            members_order: source
+            separate_signature: true
+            show_bases: false
+            show_root_heading: false
+            show_root_toc_entry: false
+            show_signature_annotations: true
+            signature_crossrefs: true
+            show_source: false

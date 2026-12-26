@@ -42,6 +42,12 @@ def test_login_and_read_as_administrator():
         client.login("dspacedemo+admin@gmail.com", "dspace")
         assert client.get_eperson_groups(size=5).embedded.groups
         assert client.get_epeople(size=5).embedded.epersons
+        user = client.get_current_user()
+        assert client.find_eperson_by_email(user.email).uuid == user.uuid
+        assert client.is_authorized("administratorOf")
+        community = client.get_top_communities(size=1).objects[0]
+        policy = client.get_resource_policies(community).objects[0]
+        assert client.get_policy_resource(policy).uuid == community.uuid
 
 
 def test_search_and_browse(demo):
@@ -58,3 +64,9 @@ def test_search_and_browse(demo):
 def test_goes_through_several_pages(demo):
     page = demo.get_top_communities(size=1)
     assert len(list(demo.iterate(page))) == page.page.totalElements
+
+
+def test_what_anyone_may_do(demo):
+    community = demo.get_top_communities(size=1).objects[0]
+    assert demo.get_current_user() is None
+    assert demo.is_authorized("administratorOf", community) is False

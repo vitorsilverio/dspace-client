@@ -22,6 +22,7 @@ The [DSpace REST Contract](https://github.com/DSpace/RestContract) says what thi
 | Unit | `poetry run pytest` | What is sent and how the answer is read, against the simulated server in `tests/conftest.py`. No network |
 | Demo | `poetry run pytest -m demo` | That it reads real content on [demo.dspace.org](https://demo.dspace.org) |
 | Server | `poetry run pytest -m server` | Creating, changing and deleting on a disposable DSpace in Docker. The README says how to start it |
+| Browser | `poetry run pytest -m browser` | Logging in to that DSpace through a small OpenID provider, with a real browser |
 
 - A new method needs a unit test when it does more than pass its arguments along, and always a check on a real server:
   reads in `tests/test_demo.py`, everything in `tests/test_server.py`.
@@ -41,12 +42,15 @@ short sentences.
   which endpoint is called. Mention what would surprise them: who may do it, what is lost, or which DSpace version it needs.
 - Something new to do with the library goes in `docs/guide.md`, with an example. The examples of the guide and the README
   run in the tests, in order, so they must work.
+- The [site](https://vitorsilverio.github.io/dspace-client/) has the README, the guide and a reference made from the
+  docstrings, and is published when `main` changes. A new module needs a page in `docs/reference` and in `mkdocs.yml`.
 - Update the table of what is covered in the README.
 
 ## Code
 - `dspace/_http.py`: requests, login, CSRF token, pages and errors. Everything goes through it.
-- `dspace/content.py`, `discovery.py` and `registries.py`: one mixin for each area of the contract. `DSpaceClient` joins
+- `dspace/content.py`, `discovery.py`, `registries.py` and `access.py`: one mixin for each area of the contract. `DSpaceClient` joins
   them. A new area gets a new module.
+- `dspace/_browser.py`: the login in a browser window. It is the only place that uses Playwright, which is optional.
 - `dspace/dspace_objects.py`: the pydantic models. A property that some server leaves out or sends as null is optional.
 
 Conventions:

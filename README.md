@@ -29,8 +29,8 @@ bundle = client.create_bundle(item)
 client.upload_bitstream(bundle, "thesis.pdf")
 ```
 
-**[Read the guide](https://github.com/vitorsilverio/dspace-client/blob/main/docs/guide.md)** for lists, metadata, files,
-search and errors.
+**[Read the documentation](https://vitorsilverio.github.io/dspace-client/)**: the
+[guide](https://vitorsilverio.github.io/dspace-client/guide/) shows how to use it, and the reference has every method.
 
 ## What it covers
 The client follows the [DSpace REST Contract](https://github.com/DSpace/RestContract).
@@ -40,7 +40,7 @@ The client follows the [DSpace REST Contract](https://github.com/DSpace/RestCont
 | Communities, collections, items, bundles and bitstreams, with upload and download | 0.4.0 |
 | Search, facets, browse, and finding by handle or DOI | 0.4.0 |
 | Metadata schemas and fields, and bitstream formats | 0.4.0 |
-| Users, groups and permissions, and login through a browser window | 0.5.0 |
+| Users, groups, permissions and researcher profiles, and login through a browser window | 0.5.0 |
 | Submission, workflow, versions and relationships | 0.6.0 |
 | Processes, statistics, subscriptions, alerts and audit | 0.7.0 |
 | ORCID, suggestions, quality assurance, COAR Notify and OAI harvesting | 0.8.0 |
@@ -56,20 +56,24 @@ can change existing methods.
 | Method | How to log in |
 | --- | --- |
 | `password`, `ldap` | `client.login(username, password)` |
-| `shibboleth`, `oidc`, `orcid`, `saml` | Log in with a browser at the method's `location`, then `client.login_with_token(token)` with the value of the `Authorization-cookie` cookie that DSpace sets |
+| `shibboleth`, `oidc`, `orcid`, `saml` | `client.login_with_browser()`, which opens a window for it. Needs `pip install dspace-client[browser]` |
 | `ip` | Nothing to do, the server recognizes the address |
 
 ## Development
 [AGENTS.md](https://github.com/vitorsilverio/dspace-client/blob/main/AGENTS.md) has the rules of the project, for people
 and for coding agents.
 ```
-poetry install
+poetry install --all-extras
 poetry run pytest            # offline, against a simulated server
 poetry run pytest -m demo    # read-only, against demo.dspace.org
 poetry run pytest -m server  # creates and deletes content on a local DSpace, see below
+poetry run pytest -m browser # logs in to that DSpace with Chrome
 poetry run ruff check .
 poetry run ruff format .
 poetry run python scripts/check_licenses.py
+
+poetry install --with docs
+poetry run zensical serve    # the documentation, at http://localhost:8000
 ```
 
 The `server` tests need Docker. This starts an empty DSpace at http://localhost:8080/server, which takes a minute or two
