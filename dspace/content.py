@@ -1,15 +1,15 @@
 """Communities, collections, items and their files."""
 
 import json
-import mimetypes
 from enum import StrEnum
 from pathlib import Path
-from typing import BinaryIO
 
 from dspace._http import DSpaceHttp
+from dspace._http import FileInput
 from dspace._http import MetadataInput
 from dspace._http import Ref
 from dspace._http import T
+from dspace._http import file_part
 from dspace._http import metadata_json
 from dspace._http import new_object_json
 from dspace._http import ref_id
@@ -35,9 +35,6 @@ COLLECTIONS = "api/core/collections"
 ITEMS = "api/core/items"
 BUNDLES = "api/core/bundles"
 BITSTREAMS = "api/core/bitstreams"
-
-# A file to upload: its path, its content, or a file open in binary mode
-FileInput = str | Path | bytes | BinaryIO
 
 
 class CommunityAction(StrEnum):
@@ -461,17 +458,12 @@ class ContentMixin(DSpaceHttp):
     def __upload(
         self, path: str, file: FileInput, name: str | None, metadata: MetadataInput | None = None
     ) -> DSpaceBitstream:
-        if isinstance(file, str | Path):
-            with Path(file).open("rb") as opened:
-                return self.__upload(path, opened, name or Path(file).name, metadata)
-        name = name or Path(str(getattr(file, "name", ""))).name
-        if not name:
-            raise ValueError("A name is required for a file that does not have one")
-        parts = {"file": (name, file, mimetypes.guess_type(name)[0] or "application/octet-stream")}
-        if metadata is not None:
-            properties = {"name": name, "metadata": metadata_json(metadata)}
-            parts["properties"] = (None, json.dumps(properties), "application/json")
-        return DSpaceBitstream(**self._request("POST", path, files=parts).json())
+        with file_part(file, name) as part:
+            parts = {"file": part}
+            if metadata is not None:
+                properties = {"name": part[0], "metadata": metadata_json(metadata)}
+                parts["properties"] = (None, json.dumps(properties), "application/json")
+            return DSpaceBitstream(**self._request("POST", path, files=parts).json())
 
     def __replace_metadata(self, object_type: type[T], path: str, ref: Ref, metadata: MetadataInput) -> T:
         # The server compares everything but the metadata with what it has, so start from the current object

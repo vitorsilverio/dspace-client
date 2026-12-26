@@ -3,7 +3,20 @@ from dspace.access import AccessMixin
 from dspace.content import ContentMixin
 from dspace.discovery import DiscoveryMixin
 from dspace.registries import RegistriesMixin
+from dspace.relations import RelationsMixin
+from dspace.submission import SubmissionMixin
+from dspace.vocabularies import VocabulariesMixin
+from dspace.workflow import WorkflowMixin
 
 
-class DSpaceClient(ContentMixin, DiscoveryMixin, RegistriesMixin, AccessMixin):
+class DSpaceClient(
+    ContentMixin,
+    DiscoveryMixin,
+    RegistriesMixin,
+    AccessMixin,
+    SubmissionMixin,
+    WorkflowMixin,
+    RelationsMixin,
+    VocabulariesMixin,
+):
     """A client for the REST API of a DSpace server, version 7 or later."""

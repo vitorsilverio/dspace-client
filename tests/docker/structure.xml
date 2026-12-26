@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Enough collections for the handles 123456789/4 and /5, which have other workflows -->
+<import_structure>
+  <community>
+    <name>Workflows</name>
+    <collection><name>One</name></collection>
+    <collection><name>Two</name></collection>
+    <collection><name>Three</name></collection>
+    <collection><name>Four</name></collection>
+    <collection><name>Five</name></collection>
+  </community>
+</import_structure>

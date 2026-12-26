@@ -13,6 +13,11 @@ run them on a real DSpace.
 - [Metadata fields and file formats](#metadata-fields-and-file-formats)
 - [Users and groups](#users-and-groups)
 - [Permissions](#permissions)
+- [Submissions](#submissions)
+- [Reviews](#reviews)
+- [Versions](#versions)
+- [Relationships](#relationships)
+- [Vocabularies and other services](#vocabularies-and-other-services)
 - [Logging in with a browser](#logging-in-with-a-browser)
 - [Errors](#errors)
 
@@ -173,7 +178,7 @@ Administrators manage the users, which DSpace calls EPersons, and the groups tha
 person = client.create_eperson("jane@example.org", "Jane", "Doe")
 client.change_password(person, "A-long-passphrase-1")
 
-group = client.create_eperson_group("Reviewers")
+group = client.create_eperson_group("Physics reviewers")
 client.add_group_member(group, person)
 print([member.email for member in client.get_group_members(group).objects])
 ```
@@ -207,6 +212,103 @@ for policy in client.get_resource_policies(file, PolicyAction.READ).objects:
     client.delete_resource_policy(policy)
 client.create_resource_policy(file, PolicyAction.READ, group=anonymous, start_date=datetime.date(2035, 1, 1))
 client.create_resource_policy(file, PolicyAction.READ, group=group)
+```
+
+## Submissions
+`create_item` archives an item at once, and only administrators can use it. Everyone else submits it, with the forms, the
+license and the review of the collection:
+```python
+submission = client.create_submission(collection)
+submission = client.fill_submission(
+    submission,
+    {"dc.title": "On heat", "dc.date.issued": "2024", "dc.type": "Thesis", "dc.subject": ["physics", "heat"]},
+)
+submission = client.upload_submission_file(submission, "thesis.pdf")
+```
+Each change returns the submission as it is now, with what is still missing in `errors`:
+```python
+for error in submission.errors:
+    print(error.message, error.paths)
+```
+Here it is the license. `client.get_collection_license(collection)` has its text, which the submitter has to agree with:
+```python
+submission = client.accept_submission_license(submission)
+new_item = client.get_submission_item(submission)
+in_review = client.submit(submission)
+```
+`submit` returns `None` when the collection has no review, because the item is already archived.
+
+To draw the forms in a program of your own, `client.find_submission_definition(collection)` has the steps, and
+`client.get_submission_form(name)` has the fields of a step.
+
+A submission can also start from a file that describes a publication, such as BibTeX:
+```python
+bibtex = b"@article{light, title={On light}, author={Doe, Jane}, year={2023}}"
+imported = client.create_submission_from_file(collection, bibtex, "light.bib")
+print(imported.metadata["dc.title"][0].value)
+client.delete_submission(imported)
+```
+
+## Reviews
+A collection has a review when there is someone to do it:
+```python
+me = client.get_current_user()
+editors = client.create_collection_role(collection, EndpointGroup.WORKFLOW_EDITOR)
+client.add_group_member(editors, me)
+
+submission = client.create_submission(collection)
+submission = client.fill_submission(submission, {"dc.title": "On sound", "dc.date.issued": "2024", "dc.type": "Thesis"})
+submission = client.upload_submission_file(submission, "thesis.pdf")
+client.submit(client.accept_submission_license(submission))
+```
+A reviewer takes a task, looks at the submission, and approves or rejects it:
+```python
+for task in client.get_pool_tasks(me).objects:
+    in_review = client.get_task_workflow_item(task)
+    print(in_review.metadata["dc.title"][0].value)
+    claimed = client.claim_task(task)
+    client.approve_task(claimed)
+```
+`client.reject_task(claimed, "The date is wrong")` sends it back to the submitter, and `client.return_task(claimed)` leaves
+it for another reviewer. `fill_submission` also works with `in_review`.
+
+## Versions
+A new version is a submission that starts as a copy of the item:
+```python
+version = client.create_version(new_item, "Fixed the title")
+history = client.get_version_history(version)
+draft = client.get_draft_version(history)
+draft = client.fill_submission(draft, {"dc.title": "On heat and light"})
+```
+Submit it like any other. `client.get_versions(history)` lists the ones that are archived.
+
+## Relationships
+On servers that use them, items of different kinds can be related, such as a publication and its authors:
+```python
+people = client.create_collection({"dc.title": "People", "dspace.entity.type": "Person"}, community)
+works = client.create_collection({"dc.title": "Works", "dspace.entity.type": "Publication"}, community)
+jane = client.create_item({"dc.title": "Doe, Jane", "dspace.entity.type": "Person"}, people)
+work = client.create_item({"dc.title": "On light", "dspace.entity.type": "Publication"}, works)
+
+types = client.iterate(client.get_relationship_types("Publication"))
+author = next(type for type in types if type.leftwardType == "isAuthorOfPublication")
+client.create_relationship(author, work, jane)
+print(client.get_item_relationships(work).page.totalElements)
+```
+The type says which kind of item is on the left and which on the right.
+
+## Vocabularies and other services
+A vocabulary has the values to choose from. Some are trees:
+```python
+vocabulary = client.find_vocabulary("dc.subject", collection)
+for entry in client.get_top_vocabulary_entries(vocabulary).objects:
+    print(entry.id, entry.display)
+print([entry.value for entry in client.get_vocabulary_entries(vocabulary, "optics").objects])
+```
+DSpace can also search other services, such as ORCID and Crossref, and start a submission from what it finds:
+```py
+found = client.search_external_source("crossref", "on light").objects
+client.create_submission_from_external_entry(collection, found[0])
 ```
 
 ## Logging in with a browser
