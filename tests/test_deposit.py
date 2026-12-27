@@ -203,15 +203,21 @@ def test_submission_from_a_file(server, logged_in):
     assert b'name="file"; filename="article.bib"' in server.last["body"]
 
 
-def test_group_of_fields(server, client):
-    inside = {
-        "label": "Name",
-        "input": {"type": "onebox"},
-        "selectableMetadata": [{"metadata": "dc.contributor.author"}],
+def test_group_of_fields(submissions, logged_in):
+    # As a DSpace 10 sends it
+    inside = [
+        {"label": name, "selectableMetadata": [{"metadata": name}]} for name in ("dc.contributor", "x.affiliation")
+    ]
+    group = {
+        "label": "Authors",
+        "input": {"type": "inline-group"},
+        "rows": [{"fields": inside}],
+        "uniqueType": "config.submissionform",
+        "selectableMetadata": [{"metadata": "dc.contributor", "label": None, "closed": False}],
     }
-    group = {"label": "Author", "input": {"type": "group"}}
-    group["rows"] = {"id": "group", "name": "group", "rows": [{"fields": [inside]}]}
-    form = {"id": "form", "name": "form", "rows": [{"fields": [group]}]}
-    server.replies["GET", f"{API}/config/submissionforms/form"] = form
-    [field] = client.get_submission_form("form").fields
-    assert [one.label for one in field.rows.fields] == ["Name"]
+    form_two = {"id": "two", "name": "two", "rows": [{"fields": [group]}]}
+    submissions.replies["GET", f"{API}/config/submissionforms/two"] = form_two
+    [field] = logged_in.get_submission_form("two").fields
+    assert [one.label for row in field.rows for one in row.fields] == ["dc.contributor", "x.affiliation"]
+    logged_in.fill_submission(WorkspaceItem(**SUBMISSION), {"x.affiliation": "University"})
+    assert json.loads(submissions.last["body"])[0]["path"] == "/sections/two/x.affiliation"

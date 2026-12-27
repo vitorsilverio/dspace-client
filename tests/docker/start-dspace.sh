@@ -30,6 +30,34 @@ XML
   sed -n '/<bean id="import-\(openaire\|loader\)-suggestions"/,/<\/bean>/p' spring/api/scripts.xml \
     | sed 's/<bean /<bean primary="true" /; s/Cli\(ScriptConfiguration\)\?"/\1"/' >> spring/rest/scripts.xml
   echo '</beans>' >> spring/rest/scripts.xml
+  # A field that is a group of others, which are in a form of their own. DSpace has them since version 10
+  if [ -f modules/metadata-security.cfg ]; then
+    sed -i '/<form-definitions>/r /dev/stdin' submission-forms.xml <<'XML'
+  <form name="traditionalpagetwo-dc-contributor-editor">
+    <row>
+      <field>
+        <dc-schema>dc</dc-schema><dc-element>contributor</dc-element><dc-qualifier>editor</dc-qualifier>
+        <repeatable>false</repeatable><label>Name</label><input-type>onebox</input-type>
+        <hint>The name of the editor.</hint><required>You must enter a name.</required>
+      </field>
+      <field>
+        <dc-schema>oairecerif</dc-schema><dc-element>editor</dc-element><dc-qualifier>affiliation</dc-qualifier>
+        <repeatable>false</repeatable><label>Affiliation</label><input-type>onebox</input-type>
+        <hint>Where the editor works.</hint><required></required>
+      </field>
+    </row>
+  </form>
+XML
+    sed -i '/<form name="traditionalpagetwo">/r /dev/stdin' submission-forms.xml <<'XML'
+    <row>
+      <field>
+        <dc-schema>dc</dc-schema><dc-element>contributor</dc-element><dc-qualifier>editor</dc-qualifier>
+        <repeatable>true</repeatable><label>Editors</label><input-type>inline-group</input-type>
+        <hint>The editors and where each one works.</hint><required></required>
+      </field>
+    </row>
+XML
+  fi
   touch /tmp/configured
 fi
 

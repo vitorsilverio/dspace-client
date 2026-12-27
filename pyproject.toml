@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "dspace-client"
-version = "1.0.4"
+version = "1.0.5"
 license = "MIT"
 description = "DSpace Rest Client for Python"
 authors = ["Vítor <vitor.silverio.rodrigues@gmail.com>"]
