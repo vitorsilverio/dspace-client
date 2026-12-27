@@ -30,6 +30,7 @@ from dspace.dspace_objects import PatchOperation
 from dspace.dspace_objects import PolicyAction
 from dspace.dspace_objects import Registration
 from dspace.dspace_objects import ResearcherProfile
+from dspace.dspace_objects import Version
 from dspace.dspace_objects import parse_object
 
 
@@ -422,7 +423,7 @@ class AsyncAccessMixin(AsyncDSpaceHttp):
 
     # What a user may do, from every permission and rule together
 
-    async def is_authorized(self, feature: str, obj: DSpaceObject | None = None) -> bool:
+    async def is_authorized(self, feature: str, obj: DSpaceObject | Version | None = None) -> bool:
         """Whether the current user may do something with an object, or with the whole site when obj is None.
 
         For example ``await client.is_authorized("withdrawItem", item)``. ``get_features`` lists the names.
@@ -433,7 +434,7 @@ class AsyncAccessMixin(AsyncDSpaceHttp):
 
     async def get_authorizations(
         self,
-        obj: DSpaceObject,
+        obj: DSpaceObject | Version,
         eperson: Ref | None = None,
         feature: str | None = None,
         page: int = 0,
@@ -452,7 +453,7 @@ class AsyncAccessMixin(AsyncDSpaceHttp):
 
     async def get_authorizations_of_objects(
         self,
-        objects: list[DSpaceObject],
+        objects: list[DSpaceObject] | list[Version],
         eperson: Ref | None = None,
         features: list[str] | None = None,
         page: int = 0,

@@ -22,6 +22,7 @@ from dspace.content import COMMUNITIES
 from dspace.content import ITEMS
 from dspace.content import CollectionAction
 from dspace.content import CommunityAction
+from dspace.content import _metadata_patches
 from dspace.dspace_objects import AccessStatus
 from dspace.dspace_objects import DSpaceBitstream
 from dspace.dspace_objects import DSpaceBitstreamFormat
@@ -94,7 +95,11 @@ class AsyncContentMixin(AsyncDSpaceHttp):
         return await self._post(DSpaceCommunity, COMMUNITIES, new_object_json(metadata), parent=parent_id)
 
     async def replace_community_metadata(self, community: Ref, metadata: MetadataInput) -> DSpaceCommunity:
-        """Set the whole metadata. Fields that are left out are removed."""
+        """Set the whole metadata. Fields and values that are left out are removed.
+
+        That includes the ones that the current user can't see, so do it as an administrator. See ``Metadata`` in the
+        guide.
+        """
         return await self.__replace_metadata(DSpaceCommunity, COMMUNITIES, community, metadata)
 
     async def update_community_metadata(self, community: Ref, metadata_patches: list[MetadataPatch]) -> DSpaceCommunity:
@@ -166,7 +171,11 @@ class AsyncContentMixin(AsyncDSpaceHttp):
         return await self._post(DSpaceCollection, COLLECTIONS, new_object_json(metadata), parent=ref_id(community))
 
     async def replace_collection_metadata(self, collection: Ref, metadata: MetadataInput) -> DSpaceCollection:
-        """Set the whole metadata. Fields that are left out are removed."""
+        """Set the whole metadata. Fields and values that are left out are removed.
+
+        That includes the ones that the current user can't see, so do it as an administrator. See ``Metadata`` in the
+        guide.
+        """
         return await self.__replace_metadata(DSpaceCollection, COLLECTIONS, collection, metadata)
 
     async def update_collection_metadata(
@@ -246,10 +255,25 @@ class AsyncContentMixin(AsyncDSpaceHttp):
     async def create_item(self, metadata: MetadataInput, collection: Ref, discoverable: bool = True) -> DSpaceItem:
         """Create an item that is already archived, without a submission. Only administrators can do it."""
         body = new_object_json(metadata, inArchive=True, discoverable=discoverable, withdrawn=False, type="item")
-        return await self._post(DSpaceItem, ITEMS, body, owningCollection=ref_id(collection))
+        # The server would forget the security levels and show these values to everyone, so they go in afterwards
+        secured = {
+            name: body["metadata"].pop(name)
+            for name, values in list(body["metadata"].items())
+            if any("securityLevel" in value for value in values)
+        }
+        item = await self._post(DSpaceItem, ITEMS, body, owningCollection=ref_id(collection))
+        return (
+            await self._patch(DSpaceItem, f"{ITEMS}/{ref_id(item)}", _metadata_patches({}, secured))
+            if secured
+            else item
+        )
 
     async def replace_item_metadata(self, item: Ref, metadata: MetadataInput) -> DSpaceItem:
-        """Set the whole metadata. Fields that are left out are removed."""
+        """Set the whole metadata. Fields and values that are left out are removed.
+
+        That includes the ones that the current user can't see, so do it as an administrator. See ``Metadata`` in the
+        guide.
+        """
         return await self.__replace_metadata(DSpaceItem, ITEMS, item, metadata)
 
     async def update_item_metadata(self, item: Ref, metadata_patches: list[MetadataPatch]) -> DSpaceItem:
@@ -519,8 +543,13 @@ class AsyncContentMixin(AsyncDSpaceHttp):
             return DSpaceBitstream(**(await self._request("POST", path, files=parts)).json())
 
     async def __replace_metadata(self, object_type: type[T], path: str, ref: Ref, metadata: MetadataInput) -> T:
-        # The server compares everything but the metadata with what it has, so start from the current object
         path = f"{path}/{ref_id(ref)}"
         current = (await self._request("GET", path)).json()
+        new = metadata_json(metadata)
+        if any("securityLevel" in value for values in new.values() for value in values):
+            # The server only takes the security level in a PATCH. A PUT would show the values to everyone
+            patches = _metadata_patches(current["metadata"], new)
+            return await self._patch(object_type, path, patches) if patches else object_type(**current)
+        # The server compares everything but the metadata with what it has, so start from the current object
         current.pop("_embedded", None)
-        return await self._put(object_type, path, {**current, "metadata": metadata_json(metadata)})
+        return await self._put(object_type, path, {**current, "metadata": new})

@@ -112,6 +112,9 @@ class AsyncSubmissionMixin(AsyncDSpaceHttp):
 
         The other fields stay as they are, and an empty list removes the values of a field. Only fields that are in
         the forms of the collection are accepted.
+
+        ``submission.metadata`` doesn't say which values are not for everyone. To write one of them back, take it from
+        ``get_submission_item``, which has the ``securityLevel``.
         """
         forms = {}
         for section in (await self.get_submission_definition(await self.__definition_of(submission))).sections:

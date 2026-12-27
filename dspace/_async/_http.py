@@ -16,10 +16,13 @@ from httpx import Response
 from pydantic import BaseModel
 
 from dspace import _browser
+from dspace._http import ALL_LANGUAGES
+from dspace._http import WITH_METADATA
 from dspace._http import Ref
 from dspace._http import T
 from dspace._http import _to_json
 from dspace._http import _user_agent
+from dspace._http import _with_security_levels
 from dspace._http import _without_none
 from dspace._http import log
 from dspace._http import ref_id
@@ -46,6 +49,8 @@ class AsyncDSpaceHttp:
         self.__error = None
         self.__refresh_token_time = refresh_token_time
         self.__acting_as = ContextVar("acting_as", default=None)
+        # Whether the server hides languages. None is not known yet
+        self.__hides_languages = None
 
     async def _connect(self):
         try:
@@ -218,9 +223,34 @@ class AsyncDSpaceHttp:
         await self._refresh_token()
         if method != "GET":
             await self._ensure_xsrf_token()
-        response = await self.__client.request(method, self._url(path), **self.__as_user(kwargs))
+        url = self._url(path)
+        if method != "DELETE" and WITH_METADATA.search(url):
+            url, kwargs = await self.__in_all_languages(url, kwargs)
+        response = await self.__client.request(method, url, **self.__as_user(kwargs))
         self._check_response(response)
         return response
+
+    async def __in_all_languages(self, url: str, options: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        """Ask for the values in every language. Writing back only some of them would delete the others."""
+        params = options.get("params") or {}
+        if "projection" in params or "projection=" in url or not await self.__server_hides_languages():
+            return url, options
+        if "?" in url and not params:
+            # A link to another page. With params, it would lose the ones that it has
+            return f"{url}&{urllib.parse.urlencode(ALL_LANGUAGES)}", options
+        return url, {**options, "params": {**params, **ALL_LANGUAGES}}
+
+    async def __server_hides_languages(self) -> bool:
+        if self.__hides_languages is None:
+            response = await self.__client.get(self._url("api/core/sites"), params=ALL_LANGUAGES)
+            self._save_xsrf_token(response)
+            if response.status_code in (200, 400):
+                self.__hides_languages = response.status_code == 200
+            else:
+                # Some servers show nothing to who is not logged in
+                version = re.match(r"DSpace (\d+)", self.api_info.dspaceVersion or "")
+                self.__hides_languages = version is not None and int(version[1]) >= 10
+        return self.__hides_languages
 
     def __as_user(self, options: dict[str, Any]) -> dict[str, Any]:
         """The options of a request, with the user of ``acting_as``."""
@@ -272,7 +302,7 @@ class AsyncDSpaceHttp:
         return object_type(**(await self._request("PUT", path, json=body)).json())
 
     async def _patch(self, object_type: type[T], path: str, patches: list[MetadataPatch]) -> T:
-        return object_type(**(await self._request("PATCH", path, json=[_to_json(patch) for patch in patches])).json())
+        return object_type(**(await self._request("PATCH", path, json=_with_security_levels(patches))).json())
 
     async def _send_links(self, method: str, path: str, *targets: str, **params: Any) -> Response:
         """Associate objects, which the server expects as a list of their addresses."""

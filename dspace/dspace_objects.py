@@ -37,6 +37,9 @@ class Metadata(BaseModel):
     authority: str | None = None
     confidence: int | None = None
     place: int | None = None
+    # Who can see the value, since DSpace 10: 0 or None is everyone, 1 is a group of trusted users, and 2 is the
+    # administrators and the owner of the item, unless the server changed them. A value written without it is public
+    securityLevel: int | None = None
 
 
 class PatchOperation(StrEnum):
@@ -53,6 +56,9 @@ class MetadataPatch(BaseModel):
 
     The path is ``/metadata/dc.title`` for all the values of a field, ``/metadata/dc.title/0`` for the first one, and
     ``/metadata/dc.title/-`` to add one at the end.
+
+    The number counts every value of the field, also the ones that the current user can't see. Only administrators see
+    them all, so for others it can lead to another value.
     """
 
     model_config = ConfigDict(populate_by_name=True)
@@ -551,6 +557,8 @@ class FormField(BaseModel):
     languageCodes: list[dict[str, str | None]] = []
     # The types of publication that it is for. Empty is all of them
     typeBind: list[str] = []
+    # The fields inside a field that is a group. Needs DSpace 10
+    rows: "SubmissionForm | None" = None
 
 
 class FormRow(BaseModel):

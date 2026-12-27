@@ -121,6 +121,8 @@ class FakeDSpace:
     token_lifetime: int = 1800
     # Replaces the CSRF token during the next request, as DSpace may do at any time
     rotate_csrf: bool = False
+    # DSpace 10 and later leave out some languages, and accept a request for all of them
+    hides_languages: bool = False
     login_methods: str = 'password realm="DSpace REST API"'
     # Answers that a test adds, by method and path. None is an answer without content
     replies: dict = field(default_factory=dict)
@@ -208,6 +210,8 @@ def _handler(fake: FakeDSpace):
 
             if modifying and not valid_csrf:
                 return self._error(403, "Access is denied. Invalid CSRF token.")
+            if "projection=allLanguages" in self.path and not fake.hides_languages:
+                return self._error(400, "Request is invalid or incorrect")
             if (self.command, path) in fake.replies:
                 reply = fake.replies[self.command, path]
                 return self._send(204 if reply is None else 200, reply)

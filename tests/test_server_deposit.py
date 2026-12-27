@@ -386,6 +386,9 @@ def test_versions(client, collection):
     assert client.set_version_summary(version, "Other").summary == "Other"
     assert not client.set_version_summary(version, None).summary
     assert client.get_version(version).version == 2
+    found = client.get_authorizations_of_objects([version], client.get_current_user(), ["canEditVersion"])
+    assert len(found.objects) == 1
+    assert client.is_authorized("canEditVersion", version)
 
 
 def test_relationships(client, people, publications):

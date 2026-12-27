@@ -12,6 +12,7 @@ from dspace import DSpaceApiError
 from dspace import DSpaceCollection
 from dspace import DSpaceItem
 from dspace import DSpaceObject
+from dspace import DSpaceResponsePage
 from dspace import Link
 from dspace import Metadata
 from dspace import PoolTask
@@ -53,6 +54,77 @@ def test_replacing_metadata_keeps_the_other_properties(server, logged_in):
     assert sent["metadata"] == {"dc.title": [{"value": "New"}]}
     assert (sent["uuid"], sent["handle"]) == (COLLECTION["uuid"], COLLECTION["handle"])
     assert "_links" not in sent
+
+
+def test_asks_for_every_language_when_the_server_hides_some(server, logged_in):
+    server.hides_languages = True
+    logged_in.get_items(size=5)
+    assert server.last["query"] == {"size": ["5"], "projection": ["allLanguages"]}
+    logged_in.update_collection_metadata("c", [])
+    assert server.last["query"] == {"projection": ["allLanguages"]}
+    # The link to another page keeps what it has
+    server.replies["GET", f"{API}/core/items"] = page("items")
+    logged_in.get_by_link(DSpaceResponsePage, Link(href=f"{server.url}api/core/items?page=1&size=5"))
+    assert server.last["query"] == {"page": ["1"], "size": ["5"], "projection": ["allLanguages"]}
+    logged_in.get_by_link(DSpaceResponsePage, Link(href=f"{server.url}api/core/items?projection=full"))
+    assert server.last["query"] == {"projection": ["full"]}
+    logged_in.get_authentication_status()
+    assert server.last["query"] == {}
+    # It finds out only once whether the server hides them
+    assert server.count("GET", f"{API}/core/sites") == 1
+
+
+def test_older_servers_are_not_asked_for_every_language(server, logged_in):
+    for _ in range(2):
+        logged_in.get_items(size=5)
+        assert server.last["query"] == {"size": ["5"]}
+    assert server.count("GET", f"{API}/core/sites") == 1
+    assert logged_in.get_last_execution_error() is None
+
+
+@pytest.mark.parametrize("version, asks", [("DSpace 10.2", True), ("DSpace 9.1", False), ("Another one", False)])
+def test_languages_when_only_the_version_is_known(server, client, version, asks):
+    # Nobody can see the site without logging in, so its answer doesn't tell
+    server.hides_languages = True
+    client.api_info.dspaceVersion = version
+    client.get_items()
+    assert ("projection" in server.last["query"]) is asks
+
+
+def test_replacing_metadata_keeps_the_security_level(server, logged_in):
+    path = f"{API}/core/collections/c"
+    values = {
+        "dc.title": [{"value": "T", "language": None, "authority": None, "confidence": -1, "place": 0}],
+        "dc.rights": [{"value": "R", "confidence": -1, "place": 0}],
+        "dc.description": [{"value": "secret", "confidence": -1, "place": 0, "securityLevel": 2}],
+    }
+    server.replies["GET", path] = {**COLLECTION, "metadata": values}
+    metadata = logged_in.get_collection("c").metadata
+    logged_in.replace_collection_metadata("c", metadata)
+    assert server.last["method"] == "GET"
+
+    metadata["dc.description"][0].value = "new"
+    logged_in.replace_collection_metadata("c", {name: metadata[name] for name in ("dc.title", "dc.description")})
+    assert server.last["method"] == "PATCH"
+    added = {"value": "new", "confidence": -1, "securityLevel": 2}
+    assert json.loads(server.last["body"]) == [
+        {"op": "remove", "path": "/metadata/dc.rights"},
+        {"op": "remove", "path": "/metadata/dc.description"},
+        {"op": "add", "path": "/metadata/dc.description/-", "value": added},
+    ]
+
+
+def test_new_items_never_show_values_with_a_security_level(server, logged_in):
+    item = {**ITEM, "uuid": "i"}
+    server.replies |= {("POST", f"{API}/core/items"): item, ("PATCH", f"{API}/core/items/i"): item}
+    secret = Metadata(value="secret", securityLevel=2)
+    logged_in.create_item({"dc.title": "T", "dc.description": [secret, "open"]}, "c")
+    created, changed = server.requests[-2:]
+    assert json.loads(created["body"])["metadata"] == {"dc.title": [{"value": "T"}]}
+    assert json.loads(changed["body"]) == [
+        {"op": "add", "path": "/metadata/dc.description/-", "value": {"value": "secret", "securityLevel": 2}},
+        {"op": "add", "path": "/metadata/dc.description/-", "value": {"value": "open"}},
+    ]
 
 
 def test_reads_empty_metadata_values(server, logged_in):

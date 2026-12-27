@@ -172,3 +172,17 @@ def test_submission_from_a_file(server, logged_in):
     submission = logged_in.create_submission_from_file(DSO["uuid"], b"@article{x}", "article.bib")
     assert submission.id == 1
     assert b'name="file"; filename="article.bib"' in server.last["body"]
+
+
+def test_group_of_fields(server, client):
+    inside = {
+        "label": "Name",
+        "input": {"type": "onebox"},
+        "selectableMetadata": [{"metadata": "dc.contributor.author"}],
+    }
+    group = {"label": "Author", "input": {"type": "group"}}
+    group["rows"] = {"id": "group", "name": "group", "rows": [{"fields": [inside]}]}
+    form = {"id": "form", "name": "form", "rows": [{"fields": [group]}]}
+    server.replies["GET", f"{API}/config/submissionforms/form"] = form
+    [field] = client.get_submission_form("form").fields
+    assert [one.label for one in field.rows.fields] == ["Name"]
