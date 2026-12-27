@@ -119,6 +119,9 @@ class AsyncDSpaceHttp:
         on the computer, or "chromium", "firefox" or "webkit" after ``playwright install``. Needs
         ``pip install dspace-client[browser]``. The window starts without the user's saved logins, and this library
         never sees the password.
+
+        Raises DSpaceAuthenticationError, with the reason, when the server refuses the login, when the window is closed,
+        and after timeout seconds.
         """
         methods = {login.name: login.location for login in await self.get_login_methods() if login.location}
         if method is None and len(methods) == 1:
