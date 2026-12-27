@@ -339,6 +339,19 @@ def test_supervision(client, collection):
     client.delete_eperson_group(group)
 
 
+def test_group_of_fields(client, collection, version):
+    if version < 10:
+        pytest.skip("needs DSpace 10")
+    group = next(f for f in client.get_submission_form("traditionalpagetwo").fields if f.label == "Editors")
+    assert group.input["type"] == "inline-group"
+    assert [field.label for row in group.rows for field in row.fields] == ["Name", "Affiliation"]
+    editors = {"dc.contributor.editor": ["Doe, Jane", "Roe, Ann"], "oairecerif.editor.affiliation": ["One", "Two"]}
+    submission = client.fill_submission(client.create_submission(collection), editors)
+    metadata = client.get_submission_item(submission).metadata
+    assert {name: [value.value for value in metadata[name]] for name in editors} == editors
+    client.delete_submission(submission)
+
+
 def test_submission_with_values_that_not_everyone_sees(client, collection, version):
     if version < 10:
         pytest.skip("Values have a security level since DSpace 10")

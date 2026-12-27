@@ -121,8 +121,9 @@ class AsyncSubmissionMixin(AsyncDSpaceHttp):
         for section in (await self.get_submission_definition(await self.__definition_of(submission))).sections:
             if section.sectionType == "submission-form":
                 for field in (await self.get_submission_form(section.id)).fields:
-                    for option in field.selectableMetadata:
-                        forms.setdefault(option.metadata, section.id)
+                    for one in [field, *(inside for row in field.rows for inside in row.fields)]:
+                        for option in one.selectableMetadata:
+                            forms.setdefault(option.metadata, section.id)
         if unknown := metadata.keys() - forms.keys():
             raise ValueError(f"These fields are not in the forms of this collection: {', '.join(sorted(unknown))}")
         current = submission.metadata

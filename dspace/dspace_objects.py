@@ -560,8 +560,9 @@ class FormField(BaseModel):
     languageCodes: list[dict[str, str | None]] = []
     # The types of publication that it is for. Empty is all of them
     typeBind: list[str] = []
-    # The fields inside a field that is a group. Needs DSpace 10
-    rows: "SubmissionForm | None" = None
+    # The fields inside a field that is a group, since DSpace 10. The first values of each one belong together, then the
+    # second ones, and so on
+    rows: "list[FormRow]" = []
 
 
 class FormRow(BaseModel):
