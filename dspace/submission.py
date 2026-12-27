@@ -117,8 +117,8 @@ class SubmissionMixin(DSpaceHttp):
         the forms of the collection are accepted.
 
         A value without a ``securityLevel`` takes the one that it has in the submission, or the highest one of the field
-        when the value is new. Use 0 to show it to everyone. Raises ValueError when the server hides the value of a field
-        from the user, because the level is not known then.
+        when the value is new. Use 0 to show it to everyone. Raises ValueError when the server hides a value of the
+        field from the user, because the level is not known then.
         """
         forms = {}
         for section in self.get_submission_definition(self.__definition_of(submission)).sections:
