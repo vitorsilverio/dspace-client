@@ -44,6 +44,12 @@ Ref = BaseModel | str | int
 # Metadata by field. A plain text is short for one value without a language
 MetadataInput = dict[str, "str | Metadata | list[str | Metadata]"]
 
+# Since DSpace 10, a field with values in the language of the reader comes without the ones in other languages, unless
+# the request has this. Older versions hide none, and refuse it
+ALL_LANGUAGES = {"projection": "allLanguages"}
+# The groups of addresses that answer with metadata
+WITH_METADATA = re.compile(r"/api/(authz|core|discover|eperson|submission|versioning|workflow)/")
+
 # A file to upload: its path, its content or an open file
 FileInput = str | Path | bytes | BinaryIO
 
@@ -65,6 +71,8 @@ class DSpaceHttp:
         self.__error = None
         self.__refresh_token_time = refresh_token_time
         self.__acting_as = ContextVar("acting_as", default=None)
+        # Whether the server hides languages. None is not known yet
+        self.__hides_languages = None
 
     def _connect(self):
         try:
@@ -235,9 +243,35 @@ class DSpaceHttp:
         self._refresh_token()
         if method != "GET":
             self._ensure_xsrf_token()
-        response = self.__client.request(method, self._url(path), **self.__as_user(kwargs))
+        url = self._url(path)
+        if method != "DELETE" and WITH_METADATA.search(url):
+            url, kwargs = self.__in_all_languages(url, kwargs)
+        response = self.__client.request(method, url, **self.__as_user(kwargs))
         self._check_response(response)
         return response
+
+    def __in_all_languages(self, url: str, options: dict[str, Any]) -> tuple[str, dict[str, Any]]:
+        """Ask for the values in every language. Writing back only some of them would delete the others."""
+        params = options.get("params") or {}
+        if "projection" in params or "projection=" in url or not self._server_hides_languages():
+            return url, options
+        if "?" in url and not params:
+            # A link to another page. With params, it would lose the ones that it has
+            return f"{url}&{urllib.parse.urlencode(ALL_LANGUAGES)}", options
+        return url, {**options, "params": {**params, **ALL_LANGUAGES}}
+
+    def _server_hides_languages(self) -> bool:
+        """Whether it is DSpace 10 or later, which also brought the security levels of metadata."""
+        if self.__hides_languages is None:
+            response = self.__client.get(self._url("api/core/sites"), params=ALL_LANGUAGES)
+            self._save_xsrf_token(response)
+            if response.status_code in (200, 400):
+                self.__hides_languages = response.status_code == 200
+            else:
+                # Some servers show nothing to who is not logged in
+                version = re.match(r"DSpace (\d+)", self.api_info.dspaceVersion or "")
+                self.__hides_languages = version is not None and int(version[1]) >= 10
+        return self.__hides_languages
 
     def __as_user(self, options: dict[str, Any]) -> dict[str, Any]:
         """The options of a request, with the user of ``acting_as``."""
@@ -287,7 +321,7 @@ class DSpaceHttp:
         return object_type(**self._request("PUT", path, json=body).json())
 
     def _patch(self, object_type: type[T], path: str, patches: list[MetadataPatch]) -> T:
-        return object_type(**self._request("PATCH", path, json=[_to_json(patch) for patch in patches]).json())
+        return object_type(**self._request("PATCH", path, json=_with_security_levels(patches)).json())
 
     def _send_links(self, method: str, path: str, *targets: str, **params: Any) -> Response:
         """Associate objects, which the server expects as a list of their addresses."""
@@ -332,6 +366,24 @@ def _to_json(obj: BaseModel | dict) -> dict:
     if isinstance(obj, BaseModel):
         return obj.model_dump(mode="json", by_alias=True, exclude_none=True)
     return obj
+
+
+def _with_security_levels(patches: list[MetadataPatch]) -> list[dict[str, Any]]:
+    """The body of a PATCH, in which every value keeps its security level.
+
+    The server forgets the level of a value that it puts at the start of a field, and everyone would see it. Replacing
+    that value, in the same request, sets the level.
+    """
+    result = []
+    for patch in map(_to_json, patches):
+        result.append(patch)
+        parts, value = patch["path"].split("/"), patch.get("value")
+        value = value[0] if isinstance(value, list) and value else value
+        if parts[1:2] != ["metadata"] or not isinstance(value, dict) or "securityLevel" not in value:
+            continue
+        if patch["op"] == "add" and parts[3:] != ["-"] or patch["op"] == "replace" and len(parts) == 3:
+            result.append({"op": "replace", "path": f"/metadata/{parts[2]}/0", "value": value})
+    return result
 
 
 def ref_id(ref: Ref) -> str:

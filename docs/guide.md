@@ -78,6 +78,19 @@ metadata = {
 }
 ```
 
+A field can have values in several languages, and the client always gets all of them. DSpace 10 and later leave some out
+unless they are asked for all, which the client does.
+
+Since DSpace 10, a value can also have a `securityLevel`, which says who sees it. The client keeps it when you write back
+the `Metadata` that it read. A value that you write as a text, or as a new `Metadata` without a level, is for everyone.
+The metadata of a submission comes without the levels. `fill_submission` keeps the ones that are there, and
+`client.get_submission_item(submission)` has them.
+
+!!! warning
+    The server doesn't tell users that there are values they can't see. `replace_..._metadata` deletes those, and in
+    `update_..._metadata` they take places too, so `/metadata/dc.title/0` can be another value than the first one that the
+    user sees. Change metadata in these two ways only as an administrator, or on a server that doesn't restrict values.
+
 ## Communities, collections and items
 Communities hold collections and other communities, and collections hold items. To say where something goes, pass the
 object or its uuid:
@@ -216,7 +229,8 @@ client.add_subgroup(submitters, group)
 if client.is_authorized("withdrawItem", item):
     print("Can withdraw it")
 ```
-`client.get_features("core.item")` lists what can be asked for each type of object.
+`client.get_features("core.item")` lists what can be asked for each type of object. To ask about several objects or things
+at once, use `get_authorizations_of_objects`.
 
 Each permission of an object is a resource policy. This keeps a file closed to everyone until a date, but opens it for a
 group now:

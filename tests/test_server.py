@@ -94,6 +94,68 @@ def wait_for(condition, seconds=10):
     raise AssertionError("The search index never showed the change")
 
 
+LANGUAGES = [("Light", "en"), ("Luz", "pt_BR"), ("Lumière", "fr"), ("Lux", None)]
+
+
+def test_metadata_in_several_languages(client, collection, item):
+    """What is read has every language, so that writing it back loses nothing."""
+
+    def languages(obj):
+        return [(value.value, value.language) for value in obj.metadata["dc.title"]]
+
+    metadata = {**item.metadata, "dc.title": [Metadata(value=value, language=code) for value, code in LANGUAGES]}
+    assert languages(client.replace_item_metadata(item, metadata)) == LANGUAGES
+    read = client.get_item(item)
+    assert languages(read) == LANGUAGES
+    [found] = [one for one in client.iterate(client.get_items(size=100)) if one.uuid == item.uuid]
+    assert languages(found) == LANGUAGES
+    assert languages(client.replace_item_metadata(read, read.metadata)) == LANGUAGES
+    # The places count every language
+    place = languages(read).index(("Luz", "pt_BR"))
+    value = Metadata(value="Claridade", language="pt_BR")
+    patch = MetadataPatch(op=PatchOperation.REPLACE, path=f"/metadata/dc.title/{place}", value=value)
+    changed = [LANGUAGES[0], ("Claridade", "pt_BR"), *LANGUAGES[2:]]
+    assert languages(client.update_item_metadata(item, [patch])) == changed
+    assert languages(client.get_item(item)) == changed
+
+
+def test_metadata_that_not_everyone_sees(client, item):
+    if dspace_version(client) < 10:
+        pytest.skip("Values have a security level since DSpace 10")
+
+    def seen_by(reader):
+        return [value.value for value in reader.get_item(item).metadata.get("dc.description", [])]
+
+    patches = [
+        MetadataPatch(op=PatchOperation.ADD, path="/metadata/dc.description/-", value=value)
+        for value in (Metadata(value="secret", securityLevel=2), Metadata(value="open"))
+    ]
+    client.update_item_metadata(item, patches)
+    with DSpaceClient(os.environ.get("DSPACE_URL", "http://localhost:8080/server/")) as visitor:
+        assert (seen_by(client), seen_by(visitor)) == (["secret", "open"], ["open"])
+        value = client.get_item(item).metadata["dc.description"][0]
+        value.value = "changed"
+        patch = MetadataPatch(op=PatchOperation.REPLACE, path="/metadata/dc.description/0", value=value)
+        client.update_item_metadata(item, [patch])
+        assert (seen_by(client), seen_by(visitor)) == (["changed", "open"], ["open"])
+        metadata = client.get_item(item).metadata
+        metadata["dc.description"].append(Metadata(value="new"))
+        client.replace_item_metadata(item, {**metadata, "dc.title": "New title"})
+        assert (seen_by(client), seen_by(visitor)) == (["changed", "open", "new"], ["open", "new"])
+        assert titles(client.get_item(item)) == ["New title"]
+
+        # Every way of writing a value
+        for operation, end in (("add", ""), ("add", "/0"), ("add", "/-"), ("replace", ""), ("replace", "/0")):
+            value = Metadata(value=unique("secret"), securityLevel=2)
+            patch = MetadataPatch(op=operation, path=f"/metadata/dc.description{end}", value=value)
+            client.update_item_metadata(item, [patch])
+            assert value.value in seen_by(client) and value.value not in seen_by(visitor), f"{operation} {end}"
+        value = {"dc.title": "Other", "dc.description": [Metadata(value="secret", securityLevel=2), "open"]}
+        item = client.create_item(value, client.get_item_owning_collection(item))
+        assert (seen_by(client), seen_by(visitor)) == (["secret", "open"], ["open"])
+        client.delete_item(item)
+
+
 def test_communities(client, community):
     child = client.create_community({"dc.title": "Child"}, parent=community)
     assert client.get_community(child.uuid).name == "Child"

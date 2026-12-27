@@ -29,6 +29,7 @@ from dspace.dspace_objects import DSpaceResponsePage
 from dspace.dspace_objects import DSpaceSite
 from dspace.dspace_objects import Identifier
 from dspace.dspace_objects import License
+from dspace.dspace_objects import Metadata
 from dspace.dspace_objects import MetadataPatch
 from dspace.dspace_objects import PatchOperation
 from dspace.exceptions import DSpaceApiError
@@ -111,7 +112,11 @@ class ContentMixin(DSpaceHttp):
         return self._post(DSpaceCommunity, COMMUNITIES, new_object_json(metadata), parent=parent_id)
 
     def replace_community_metadata(self, community: Ref, metadata: MetadataInput) -> DSpaceCommunity:
-        """Set the whole metadata. Fields that are left out are removed."""
+        """Set the whole metadata. Fields and values that are left out are removed.
+
+        That includes the ones that the current user can't see, so do it as an administrator. See ``Metadata`` in the
+        guide.
+        """
         return self.__replace_metadata(DSpaceCommunity, COMMUNITIES, community, metadata)
 
     def update_community_metadata(self, community: Ref, metadata_patches: list[MetadataPatch]) -> DSpaceCommunity:
@@ -183,7 +188,11 @@ class ContentMixin(DSpaceHttp):
         return self._post(DSpaceCollection, COLLECTIONS, new_object_json(metadata), parent=ref_id(community))
 
     def replace_collection_metadata(self, collection: Ref, metadata: MetadataInput) -> DSpaceCollection:
-        """Set the whole metadata. Fields that are left out are removed."""
+        """Set the whole metadata. Fields and values that are left out are removed.
+
+        That includes the ones that the current user can't see, so do it as an administrator. See ``Metadata`` in the
+        guide.
+        """
         return self.__replace_metadata(DSpaceCollection, COLLECTIONS, collection, metadata)
 
     def update_collection_metadata(self, collection: Ref, metadata_patches: list[MetadataPatch]) -> DSpaceCollection:
@@ -257,10 +266,21 @@ class ContentMixin(DSpaceHttp):
     def create_item(self, metadata: MetadataInput, collection: Ref, discoverable: bool = True) -> DSpaceItem:
         """Create an item that is already archived, without a submission. Only administrators can do it."""
         body = new_object_json(metadata, inArchive=True, discoverable=discoverable, withdrawn=False, type="item")
-        return self._post(DSpaceItem, ITEMS, body, owningCollection=ref_id(collection))
+        # The server would forget the security levels and show these values to everyone, so they go in afterwards
+        secured = {
+            name: body["metadata"].pop(name)
+            for name, values in list(body["metadata"].items())
+            if any("securityLevel" in value for value in values)
+        }
+        item = self._post(DSpaceItem, ITEMS, body, owningCollection=ref_id(collection))
+        return self._patch(DSpaceItem, f"{ITEMS}/{ref_id(item)}", _metadata_patches({}, secured)) if secured else item
 
     def replace_item_metadata(self, item: Ref, metadata: MetadataInput) -> DSpaceItem:
-        """Set the whole metadata. Fields that are left out are removed."""
+        """Set the whole metadata. Fields and values that are left out are removed.
+
+        That includes the ones that the current user can't see, so do it as an administrator. See ``Metadata`` in the
+        guide.
+        """
         return self.__replace_metadata(DSpaceItem, ITEMS, item, metadata)
 
     def update_item_metadata(self, item: Ref, metadata_patches: list[MetadataPatch]) -> DSpaceItem:
@@ -526,8 +546,30 @@ class ContentMixin(DSpaceHttp):
             return DSpaceBitstream(**self._request("POST", path, files=parts).json())
 
     def __replace_metadata(self, object_type: type[T], path: str, ref: Ref, metadata: MetadataInput) -> T:
-        # The server compares everything but the metadata with what it has, so start from the current object
         path = f"{path}/{ref_id(ref)}"
         current = self._request("GET", path).json()
+        new = metadata_json(metadata)
+        if any("securityLevel" in value for values in new.values() for value in values):
+            # The server only takes the security level in a PATCH. A PUT would show the values to everyone
+            patches = _metadata_patches(current["metadata"], new)
+            return self._patch(object_type, path, patches) if patches else object_type(**current)
+        # The server compares everything but the metadata with what it has, so start from the current object
         current.pop("_embedded", None)
-        return self._put(object_type, path, {**current, "metadata": metadata_json(metadata)})
+        return self._put(object_type, path, {**current, "metadata": new})
+
+
+def _metadata_patches(old: dict[str, list[dict]], new: dict[str, list[dict]]) -> list[MetadataPatch]:
+    """The changes that make the old metadata the same as the new one."""
+
+    def comparable(values: list[dict]) -> list[Metadata]:
+        return [Metadata(**{**value, "place": None}) for value in values]
+
+    patches = []
+    for name in {**old, **new}:
+        before, after = comparable(old.get(name, [])), comparable(new.get(name, []))
+        if before == after:
+            continue
+        if before:
+            patches.append(MetadataPatch(op=PatchOperation.REMOVE, path=f"/metadata/{name}"))
+        patches += [MetadataPatch(op=PatchOperation.ADD, path=f"/metadata/{name}/-", value=value) for value in after]
+    return patches

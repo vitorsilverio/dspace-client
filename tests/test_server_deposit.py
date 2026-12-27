@@ -13,6 +13,7 @@ from dspace import AccessCondition
 from dspace import CopyMetadata
 from dspace import DSpaceApiError
 from dspace import EndpointGroup
+from dspace import Metadata
 from dspace import SupervisionType
 from dspace import WorkflowItem
 from dspace import WorkspaceItem
@@ -338,6 +339,24 @@ def test_supervision(client, collection):
     client.delete_eperson_group(group)
 
 
+def test_submission_with_values_that_not_everyone_sees(client, collection, version):
+    if version < 10:
+        pytest.skip("Values have a security level since DSpace 10")
+
+    def subjects(submission):
+        values = client.get_submission_item(submission).metadata["dc.subject"]
+        return [(value.value, value.securityLevel or 0) for value in values]
+
+    submission = complete(client, collection)
+    secret = [Metadata(value="secret", securityLevel=2), Metadata(value="open", securityLevel=0)]
+    submission = client.fill_submission(submission, {"dc.subject": secret})
+    submission = client.fill_submission(submission, {"dc.subject": submission.metadata["dc.subject"]})
+    assert subjects(submission) == [("secret", 2), ("open", 0)]
+    submission = client.fill_submission(submission, {"dc.subject": ["open", "new"]})
+    assert subjects(submission) == [("open", 0), ("new", 2)]
+    client.delete_submission(submission)
+
+
 def test_duplicates(client, collection, version):
     if version < 9:
         pytest.skip("needs DSpace 8.1")
@@ -386,6 +405,9 @@ def test_versions(client, collection):
     assert client.set_version_summary(version, "Other").summary == "Other"
     assert not client.set_version_summary(version, None).summary
     assert client.get_version(version).version == 2
+    found = client.get_authorizations_of_objects([version], client.get_current_user(), ["canEditVersion"])
+    assert len(found.objects) == 1
+    assert client.is_authorized("canEditVersion", version)
 
 
 def test_relationships(client, people, publications):

@@ -22,6 +22,7 @@ from dspace.dspace_objects import PatchOperation
 from dspace.dspace_objects import PolicyAction
 from dspace.dspace_objects import Registration
 from dspace.dspace_objects import ResearcherProfile
+from dspace.dspace_objects import Version
 from dspace.dspace_objects import parse_object
 
 EPERSONS = "api/eperson/epersons"
@@ -42,14 +43,16 @@ PATHS = {
     "bitstream": "api/core/bitstreams",
     "eperson": EPERSONS,
     "group": GROUPS,
+    "version": "api/versioning/versions",
 }
 
 
-def _object_path(obj: DSpaceObject) -> str:
+def _object_path(obj: DSpaceObject | Version) -> str:
+    type_name = "version" if isinstance(obj, Version) else obj.type
     try:
-        return f"{PATHS[obj.type]}/{ref_id(obj)}"
+        return f"{PATHS[type_name]}/{ref_id(obj)}"
     except KeyError:
-        raise ValueError(f"There are no permissions for the type {obj.type}") from None
+        raise ValueError(f"There are no permissions for the type {type_name}") from None
 
 
 class AccessMixin(DSpaceHttp):
@@ -431,7 +434,7 @@ class AccessMixin(DSpaceHttp):
 
     # What a user may do, from every permission and rule together
 
-    def is_authorized(self, feature: str, obj: DSpaceObject | None = None) -> bool:
+    def is_authorized(self, feature: str, obj: DSpaceObject | Version | None = None) -> bool:
         """Whether the current user may do something with an object, or with the whole site when obj is None.
 
         For example ``client.is_authorized("withdrawItem", item)``. ``get_features`` lists the names.
@@ -442,7 +445,7 @@ class AccessMixin(DSpaceHttp):
 
     def get_authorizations(
         self,
-        obj: DSpaceObject,
+        obj: DSpaceObject | Version,
         eperson: Ref | None = None,
         feature: str | None = None,
         page: int = 0,
@@ -461,7 +464,7 @@ class AccessMixin(DSpaceHttp):
 
     def get_authorizations_of_objects(
         self,
-        objects: list[DSpaceObject],
+        objects: list[DSpaceObject] | list[Version],
         eperson: Ref | None = None,
         features: list[str] | None = None,
         page: int = 0,
