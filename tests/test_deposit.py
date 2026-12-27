@@ -9,6 +9,7 @@ from conftest import DSO
 from dspace import AccessCondition
 from dspace import ClaimedTask
 from dspace import CopyMetadata
+from dspace import Metadata
 from dspace import WorkflowItem
 from dspace import WorkspaceItem
 
@@ -76,6 +77,34 @@ def test_fills_in_the_form_that_has_each_field(submissions, logged_in):
         {"op": "add", "path": "/sections/two/dc.description.abstract", "value": [{"value": "Text"}]},
         {"op": "remove", "path": "/sections/one/dc.subject"},
     ]
+
+
+def test_keeps_who_can_see_the_values_of_a_submission(submissions, logged_in):
+    submissions.hides_languages = True
+    submission = WorkspaceItem(**SUBMISSION)
+    subjects = [{"value": "physics", "securityLevel": 1}, {"value": "optics", "securityLevel": 2}, {"value": "light"}]
+    item = {
+        **DSO,
+        "inArchive": False,
+        "discoverable": True,
+        "withdrawn": False,
+        "type": "item",
+        "metadata": {"dc.subject": subjects},
+    }
+    submissions.replies["GET", f"{API}/submission/workspaceitems/1/item"] = item
+    values = ["physics", "light", "new", Metadata(value="open", securityLevel=0)]
+    logged_in.fill_submission(submission, {"dc.title": "On light", "dc.subject": values})
+    title, subject = json.loads(submissions.last["body"])
+    assert title["value"] == [{"value": "On light"}]
+    levels = {"physics": 1, "light": 0, "new": 2, "open": 0}
+    assert {value["value"]: value["securityLevel"] for value in subject["value"]} == levels
+
+    # The server doesn't say that there is a value that this user can't see
+    item["metadata"] = {}
+    with pytest.raises(ValueError, match="hides values of dc.subject"):
+        logged_in.fill_submission(submission, {"dc.subject": submission.metadata["dc.subject"]})
+    logged_in.fill_submission(submission, {"dc.subject": Metadata(value="physics", securityLevel=2)})
+    assert submissions.last["method"] == "PATCH"
 
 
 def test_does_not_send_what_has_no_effect(submissions, logged_in):

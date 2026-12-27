@@ -13,6 +13,7 @@ from dspace import AccessCondition
 from dspace import CopyMetadata
 from dspace import DSpaceApiError
 from dspace import EndpointGroup
+from dspace import Metadata
 from dspace import SupervisionType
 from dspace import WorkflowItem
 from dspace import WorkspaceItem
@@ -336,6 +337,24 @@ def test_supervision(client, collection):
     assert client.get_item_supervision_orders(item).objects == []
     client.delete_submission(submission)
     client.delete_eperson_group(group)
+
+
+def test_submission_with_values_that_not_everyone_sees(client, collection, version):
+    if version < 10:
+        pytest.skip("Values have a security level since DSpace 10")
+
+    def subjects(submission):
+        values = client.get_submission_item(submission).metadata["dc.subject"]
+        return [(value.value, value.securityLevel or 0) for value in values]
+
+    submission = complete(client, collection)
+    secret = [Metadata(value="secret", securityLevel=2), Metadata(value="open", securityLevel=0)]
+    submission = client.fill_submission(submission, {"dc.subject": secret})
+    submission = client.fill_submission(submission, {"dc.subject": submission.metadata["dc.subject"]})
+    assert subjects(submission) == [("secret", 2), ("open", 0)]
+    submission = client.fill_submission(submission, {"dc.subject": ["open", "new"]})
+    assert subjects(submission) == [("open", 0), ("new", 2)]
+    client.delete_submission(submission)
 
 
 def test_duplicates(client, collection, version):

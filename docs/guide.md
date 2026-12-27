@@ -83,7 +83,8 @@ unless they are asked for all, which the client does.
 
 Since DSpace 10, a value can also have a `securityLevel`, which says who sees it. The client keeps it when you write back
 the `Metadata` that it read. A value that you write as a text, or as a new `Metadata` without a level, is for everyone.
-The metadata of a submission comes without the levels, so read them from `client.get_submission_item(submission)`.
+The metadata of a submission comes without the levels. `fill_submission` keeps the ones that are there, and
+`client.get_submission_item(submission)` has them.
 
 !!! warning
     The server doesn't tell users that there are values they can't see. `replace_..._metadata` deletes those, and in

@@ -253,14 +253,15 @@ class DSpaceHttp:
     def __in_all_languages(self, url: str, options: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         """Ask for the values in every language. Writing back only some of them would delete the others."""
         params = options.get("params") or {}
-        if "projection" in params or "projection=" in url or not self.__server_hides_languages():
+        if "projection" in params or "projection=" in url or not self._server_hides_languages():
             return url, options
         if "?" in url and not params:
             # A link to another page. With params, it would lose the ones that it has
             return f"{url}&{urllib.parse.urlencode(ALL_LANGUAGES)}", options
         return url, {**options, "params": {**params, **ALL_LANGUAGES}}
 
-    def __server_hides_languages(self) -> bool:
+    def _server_hides_languages(self) -> bool:
+        """Whether it is DSpace 10 or later, which also brought the security levels of metadata."""
         if self.__hides_languages is None:
             response = self.__client.get(self._url("api/core/sites"), params=ALL_LANGUAGES)
             self._save_xsrf_token(response)

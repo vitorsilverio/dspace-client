@@ -113,8 +113,9 @@ class AsyncSubmissionMixin(AsyncDSpaceHttp):
         The other fields stay as they are, and an empty list removes the values of a field. Only fields that are in
         the forms of the collection are accepted.
 
-        ``submission.metadata`` doesn't say which values are not for everyone. To write one of them back, take it from
-        ``get_submission_item``, which has the ``securityLevel``.
+        A value without a ``securityLevel`` takes the one that it has in the submission, or the highest one of the field
+        when the value is new. Use 0 to show it to everyone. Raises ValueError when the server hides the value of a field
+        from the user, because the level is not known then.
         """
         forms = {}
         for section in (await self.get_submission_definition(await self.__definition_of(submission))).sections:
@@ -126,13 +127,38 @@ class AsyncSubmissionMixin(AsyncDSpaceHttp):
             raise ValueError(f"These fields are not in the forms of this collection: {', '.join(sorted(unknown))}")
         current = submission.metadata
         patches = []
-        for name, values in metadata_json(metadata).items():
+        for name, values in (await self.__with_security_levels(submission, metadata_json(metadata))).items():
             path = f"/sections/{forms[name]}/{name}"
             if values:
                 patches.append(MetadataPatch(op=PatchOperation.ADD, path=path, value=values))
             elif name in current:
                 patches.append(MetadataPatch(op=PatchOperation.REMOVE, path=path))
         return await self.patch_submission(submission, patches) if patches else submission
+
+    async def __with_security_levels(self, submission: S, metadata: dict[str, list[dict]]) -> dict[str, list[dict]]:
+        """Complete what the submission doesn't say. A value sent without its security level would be for everyone."""
+
+        def complete(value: dict) -> dict:
+            if "securityLevel" in value:
+                return value
+            same = [level for old, level in levels if old == value.get("value")]
+            return {**value, "securityLevel": max(same or [level for _, level in levels])}
+
+        unsure = [name for name, values in metadata.items() if any("securityLevel" not in value for value in values)]
+        if not unsure or not await self._server_hides_languages():
+            return metadata
+        current = (await self.get_submission_item(submission)).metadata
+        result = dict(metadata)
+        for name in unsure:
+            levels = [(value.value, value.securityLevel or 0) for value in current.get(name, [])]
+            if len(levels) < len(submission.metadata.get(name, [])):
+                raise ValueError(
+                    f"The server hides values of {name} from this user. Writing it back could show them to everyone. "
+                    "Give each value a securityLevel. If the submission changed in the meantime, get it again"
+                )
+            if any(level for _, level in levels):
+                result[name] = [complete(value) for value in metadata[name]]
+        return result
 
     async def upload_submission_file(self, submission: S, file: FileInput, name: str | None = None) -> S:
         """Add a file."""

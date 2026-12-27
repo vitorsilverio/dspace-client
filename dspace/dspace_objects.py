@@ -439,7 +439,10 @@ class Submission(BaseModel):
 
     @property
     def metadata(self) -> dict[str, list[Metadata]]:
-        """The metadata from every form of the submission together."""
+        """The metadata from every form of the submission together.
+
+        The server leaves the ``securityLevel`` out here. ``get_submission_item`` has it.
+        """
         return {
             name: [Metadata(**value) for value in values]
             for section in self.sections.values()
