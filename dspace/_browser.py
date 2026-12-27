@@ -4,6 +4,8 @@ import asyncio
 import threading
 import time
 from typing import Any
+from urllib.parse import parse_qs
+from urllib.parse import urlsplit
 
 from dspace.exceptions import DSpaceAuthenticationError
 
@@ -11,6 +13,13 @@ from dspace.exceptions import DSpaceAuthenticationError
 COOKIE = "Authorization-cookie"
 # Browsers that are already on the computer. The others are downloaded by Playwright
 INSTALLED = ("chrome", "msedge")
+# With these in a 401, a site asks for the password of its own, and the browser shows a window for it
+BROWSER_LOGINS = ("basic", "digest", "negotiate", "ntlm")
+REASONS = {
+    "oidc.email-unverified": "the email address is not verified at the site that asked for the password",
+    "orcid.generic-error": "DSpace needs an email address that is verified at ORCID and that ORCID may show it, and an "
+    "account that can log in",
+}
 
 
 def token_in(headers: list[dict[str, str]]) -> str | None:
@@ -23,6 +32,35 @@ def token_in(headers: list[dict[str, str]]) -> str | None:
                 if name.strip() == COOKIE and value.strip():
                     return value.strip()
     return None
+
+
+def reason_of_refusal(address: str, status: int, headers: list[dict[str, str]]) -> str | None:
+    """Why the server refused the login, or None when this answer doesn't refuse it.
+
+    The people come back from the other site to an address such as ``api/authn/oidc``. DSpace answers there with the
+    token. When it refuses them, it answers 401 or sends them to a page of the web interface, depending on the version
+    and on the login. Other answers can come from something in front of the server, and the login can still go on.
+    """
+    back = urlsplit(address)
+    if not back.path.rstrip("/").endswith(
+        tuple(f"/api/authn/{name}" for name in ("shibboleth", "oidc", "orcid", "saml"))
+    ):
+        return None
+    values = {header["name"].lower(): header["value"] for header in headers}
+    target = urlsplit(values.get("location", ""))
+    code = parse_qs(target.query).get("code", [""])[0]
+    if 300 <= status < 400:
+        if "/external-login/" in target.path:
+            return "DSpace has no account for this user yet, and wants them to finish creating one in its web interface"
+        if not (target.path.endswith("/error") and "status=401" in target.query):
+            return None
+    elif status != 401 or values.get("www-authenticate", "").lower().startswith(BROWSER_LOGINS):
+        return None
+    # What the other site said when it sent the people back without a login
+    said = parse_qs(back.query)
+    if error := " ".join(said.get("error", []) + said.get("error_description", [])):
+        return f"the other site answered {error}"
+    return REASONS.get(code, "it doesn't say why. The user may have no account there that can log in")
 
 
 async def wait_for_token_in_thread(*args: Any) -> str:
@@ -76,11 +114,13 @@ def wait_for_token(
                     # Only the DSpace server can say who logged in
                     if answer.url.startswith(servers):
                         try:
-                            token = token_in(answer.headers_array())
+                            headers = answer.headers_array()
                         except Error:
                             continue
-                        if token:
+                        if token := token_in(headers):
                             return token
+                        if reason := reason_of_refusal(answer.url, answer.status, headers):
+                            raise DSpaceAuthenticationError(f"The server refused the login: {reason}")
                 if not context.pages:
                     raise DSpaceAuthenticationError("The browser window was closed before the login was finished")
                 try:

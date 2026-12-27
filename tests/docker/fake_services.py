@@ -7,6 +7,8 @@ import os
 from http.server import BaseHTTPRequestHandler
 from http.server import ThreadingHTTPServer
 from urllib.parse import parse_qs
+from urllib.parse import parse_qsl
+from urllib.parse import urlencode
 from urllib.parse import urlsplit
 from xml.sax.saxutils import escape
 
@@ -18,7 +20,9 @@ USER = {
     "family_name": "User",
 }
 # Where DSpace waits for the browser. A provider only sends people to the addresses that it knows
-BACK = f"http://localhost:{os.environ['DSPACE_PORT']}/server/api/authn/oidc?code=test"
+BACK = f"http://localhost:{os.environ['DSPACE_PORT']}/server/api/authn/oidc"
+# What a test wants to be different in the next login: GET /next?error=access_denied, or /next?email_verified=false
+NEXT = {}
 ORCID_TOKEN = {
     "access_token": "test",
     "token_type": "bearer",
@@ -75,12 +79,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         query = parse_qs(url.query)
-        if url.path == "/authorize":
+        if url.path == "/next":
+            NEXT.clear()
+            NEXT.update(parse_qsl(url.query, keep_blank_values=True))
+            self.send_json(NEXT)
+        elif url.path == "/authorize":
+            answer = {name: NEXT.pop(name) for name in ("error", "error_description") if name in NEXT}
             self.send_response(302)
-            self.send_header("Location", BACK)
+            self.send_header("Location", f"{BACK}?{urlencode(answer or {'code': 'test'})}")
             self.end_headers()
         elif url.path == "/userinfo":
-            self.send_json(USER)
+            verified = NEXT.pop("email_verified", "true") == "true"
+            self.send_json({**USER, "email_verified": verified})
         elif url.path == "/openaire":
             found = query.get("page", ["1"]) == ["1"]
             author = escape(query.get("author", ["Doe, Jane"])[0])

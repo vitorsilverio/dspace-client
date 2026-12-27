@@ -135,12 +135,14 @@ def test_authorizations(server, logged_in):
 
 
 class FakeAnswer:
-    def __init__(self, url, *cookies):
+    def __init__(self, url, *cookies, status=200, **headers):
         self.url = url
-        self.cookies = cookies
+        self.status = status
+        self.headers = [("set-cookie", cookie) for cookie in cookies]
+        self.headers += [(name.replace("_", "-"), value) for name, value in headers.items()]
 
     def headers_array(self):
-        return [{"name": "Set-Cookie", "value": cookie} for cookie in self.cookies]
+        return [{"name": name, "value": value} for name, value in self.headers]
 
 
 class FakeBrowser:
@@ -219,6 +221,73 @@ def test_login_with_browser(server, client, use_browser):
     assert login["headers"]["Authorization"] == f"Bearer {token}"
     client.get_items()
     assert "Authorization" in server.last["headers"]
+
+
+UI = "https://ui.example.org"
+
+
+@pytest.mark.parametrize(
+    "path, answer, reason",
+    [
+        # DSpace 8 and later, and ORCID in every version
+        (
+            "api/authn/oidc?error=access_denied&error_description=Not+allowed",
+            {"status": 302, "location": f"{UI}/error?status=401&code=oidc.generic-error"},
+            "the other site answered access_denied Not allowed",
+        ),
+        (
+            "api/authn/oidc?code=1",
+            {"status": 302, "location": f"{UI}/error?status=401&code=oidc.email-unverified"},
+            "the email address is not verified",
+        ),
+        (
+            "api/authn/oidc?code=1",
+            {"status": 302, "location": f"{UI}/error?status=401&code=oidc.generic-error"},
+            "may have no account there",
+        ),
+        (
+            "api/authn/orcid?code=1",
+            {"status": 302, "location": f"{UI}/error?status=401&code=orcid.generic-error"},
+            "verified at ORCID",
+        ),
+        (
+            "api/authn/orcid?code=1",
+            {"status": 302, "location": f"{UI}/external-login/abc"},
+            "no account for this user yet",
+        ),
+        # OIDC in DSpace 7, and Shibboleth and SAML in every version
+        (
+            "api/authn/shibboleth",
+            {"status": 401, "www_authenticate": 'password realm="DSpace REST API", shibboleth realm="DSpace REST API"'},
+            "may have no account there",
+        ),
+    ],
+)
+def test_login_with_browser_that_the_server_refuses(server, client, use_browser, path, answer, reason):
+    server.login_methods = OIDC
+    browser = use_browser([FakeAnswer(server.url + path, **answer)])
+    with pytest.raises(DSpaceAuthenticationError, match=f"The server refused the login: .*{reason}"):
+        client.login_with_browser()
+    assert browser.closed
+
+
+def test_login_with_browser_goes_on_after_other_answers(server, client, use_browser):
+    server.login_methods = OIDC
+    token = server.new_token()
+    back = f"{server.url}api/authn/shibboleth"
+    use_browser(
+        [
+            FakeAnswer(f"{server.url}api/authn/status", status=401),
+            FakeAnswer(back, status=302, location="https://idp.example.org/login?status=401"),
+            FakeAnswer(back, status=401, www_authenticate="Negotiate"),
+            FakeAnswer(back, status=503),
+            # The token comes with an error when the page to go to afterwards is not one that the server allows
+            FakeAnswer(back, f"Authorization-cookie={token}; Path=/server; HttpOnly", status=400),
+        ]
+    )
+    client.login_with_browser()
+    login = [r for r in server.requests if r["path"] == f"{API}/authn/login"][-1]
+    assert login["headers"]["Authorization"] == f"Bearer {token}"
 
 
 def test_login_with_browser_that_is_not_finished(server, client, use_browser):

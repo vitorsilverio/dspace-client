@@ -8,8 +8,10 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler
 from http.server import ThreadingHTTPServer
 
+import httpx
 import pytest
 
+from dspace import DSpaceAuthenticationError
 from dspace import DSpaceClient
 from dspace import _browser
 
@@ -26,6 +28,20 @@ def test_login_with_oidc():
         assert user.email == "browser@example.org"
         assert client.get_authentication_status().authenticationMethod == "oidc"
         assert client.is_authorized("administratorOf") is False
+
+
+def test_login_that_the_other_site_refuses():
+    provider = os.environ.get("IDP_URL", "http://localhost:9000")
+    refusal = {"error": "access_denied", "error_description": "Not allowed"}
+    httpx.get(f"{provider}/next", params=refusal).raise_for_status()
+    with DSpaceClient(os.environ.get("DSPACE_URL", "http://localhost:8080/server/")) as client:
+        start = time.monotonic()
+        with pytest.raises(DSpaceAuthenticationError, match="the other site answered access_denied Not allowed"):
+            client.login_with_browser("oidc", browser=BROWSER, headless=True, timeout=60)
+        assert time.monotonic() - start < 30
+        # The next one works
+        client.login_with_browser("oidc", browser=BROWSER, headless=True, timeout=60)
+        assert client.get_current_user().email == "browser@example.org"
 
 
 @contextmanager

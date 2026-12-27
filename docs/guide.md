@@ -506,6 +506,9 @@ It uses the Chrome of the computer. `browser="msedge"` uses Edge, and `browser="
 `playwright install firefox`. When the server has more than one of these logins, say which one, as in
 `client.login_with_browser("orcid")`. The window doesn't have the logins that are saved in the user's own browser.
 
+When the server refuses the login, the window closes and `DSpaceAuthenticationError` says why, as far as the server tells.
+For example, the other site may have refused the user, or DSpace may have no account for them.
+
 ## Async
 `AsyncDSpaceClient` is for programs with asyncio, such as a web server or an interface that can't stop while it waits. It
 has the same methods, with the same arguments and answers. The ones that ask the server for something need an `await`:
