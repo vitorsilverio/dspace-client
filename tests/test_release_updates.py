@@ -1,6 +1,7 @@
 """The release after an update of Dependabot, on a real git repository, with a simulated gh."""
 
 import json
+import re
 import subprocess
 
 import pytest
@@ -202,3 +203,10 @@ def test_reads_the_project(monkeypatch):
         text = file.read()
     assert {"httpx", "pydantic", "pyjwt", "playwright"} <= set(release_updates.requirements(text))
     assert release_updates.number(release_updates.version_of(text)) >= (1, 0, 1)
+
+
+def test_github_accepts_how_dependabot_changes_versions():
+    with open(".github/dependabot.yml", encoding="utf-8") as file:
+        strategies = re.findall(r"^ +versioning-strategy: (\S+)$", file.read(), re.MULTILINE)
+    # With "widen", which exists for other languages, GitHub refuses the file and there are no updates
+    assert strategies == ["auto"]

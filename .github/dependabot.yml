@@ -9,9 +9,10 @@ updates:
     directory: "/" # Location of package manifests
     schedule:
       interval: "weekly"
-    # Only change the versions that the package accepts when the new one is outside of them, and keep the old ones.
-    # A change there makes a release, see AGENTS.md
-    versioning-strategy: widen
+    # For a library, "auto" only changes the versions that the package accepts when the new one is outside of them, and
+    # keeps the old ones. A change there makes a release, see AGENTS.md. For Python, GitHub refuses the whole file with
+    # "widen", and "increase-if-necessary" drops the old versions of "^2.0"
+    versioning-strategy: auto
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
