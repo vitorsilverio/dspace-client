@@ -93,6 +93,11 @@ When the checks pass, the CI merges the updates of Dependabot and starts `releas
 itself. These are the only releases that the maintainer doesn't make.
 - It releases when `[tool.poetry.dependencies]` accepts other versions of what the package needs, extras included. An update
   of only `poetry.lock`, of the tests or of the actions changes nothing for who installs the package.
+- `versioning-strategy` in `.github/dependabot.yml` is `auto`: in a library, Dependabot only changes a range that doesn't
+  accept the new version, and keeps the old ones. It takes the project for a library when the `description` in
+  `pyproject.toml` is the one on PyPI, so change that text only in the pull request of a version. GitHub refuses the file
+  when the value is `widen`, which it doesn't have for Python. The page of Dependabot in the dependency graph has the
+  errors of the file.
 - It doesn't when the update can go out with a planned version: the version or the code in `main` was not released yet, or an
   open pull request has a newer version.
 - The new number is the last release with one more in the last part. After the release, the workflow pushes the commit with
